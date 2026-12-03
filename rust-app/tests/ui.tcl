@@ -1,10 +1,14 @@
 # Display-backed UI smoke with the Rust boundary replaced by a deterministic
-# stub. Run from the repository root with a Tcl 8.6 interpreter and Tk.
+# stub. Run from the repository root with a Tcl 8.6 interpreter and Tk,
+# or set MP3_GUI_TEST_SCRIPT to this script's absolute path and launch the
+# Rust executable built with --features gui-test-hook.
 if {[catch {
     package require Tk
     wm withdraw .
-    set app_icon Images/icon.png
-    source rust-app/src/ui.tcl
+    if {![namespace exists ::ui]} {
+        set app_icon Images/icon.png
+        source rust-app/src/ui.tcl
+    }
 
     proc check {condition description} {
         if {![uplevel 1 [list expr $condition]]} { error $description }

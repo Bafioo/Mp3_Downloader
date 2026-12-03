@@ -90,6 +90,43 @@ jobs:
           | Private memory median | $($p.private_mib.median) MiB | $($r.private_mib.median) MiB |
           | Working set median | $($p.working_set_mib.median) MiB | $($r.working_set_mib.median) MiB |
           "@ >> $env:GITHUB_STEP_SUMMARY
+      - name: Exercise Windows Tk controls in the Rust host
+        run: |
+          cargo build --manifest-path rust-app/Cargo.toml --locked --release --features gui-test-hook --target-dir "$env:RUNNER_TEMP/rust-ui-test-target"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $dir = Split-Path $env:MP3_RUST_EXE
+          $exe = Join-Path $dir 'Mp3_Downloader_Rust_test.exe'
+          Copy-Item "$env:RUNNER_TEMP/rust-ui-test-target/release/mp3-downloader-rust.exe" $exe
+          $env:MP3_GUI_TEST_SCRIPT = (Resolve-Path 'rust-app/tests/ui.tcl').Path
+          $p = Start-Process -FilePath $exe -WorkingDirectory (Get-Location).Path -PassThru
+          try {
+            if (-not $p.WaitForExit(30000)) { throw 'Windows Tk controls test timed out' }
+            if ($p.ExitCode -ne 0) { throw "Windows Tk controls test failed: $($p.ExitCode)" }
+          } finally {
+            if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
+          }
+      - name: Convert self-generated audio through the Windows GUI
+        run: |
+          $tools = Join-Path $env:RUNNER_TEMP 'mp3-fixture-tools'
+          New-Item -ItemType Directory -Force $tools | Out-Null
+          $ytArchive = Join-Path $tools 'yt-dlp.zip'
+          Invoke-WebRequest 'https://github.com/yt-dlp/yt-dlp/releases/download/2026.11.23/yt-dlp_win.zip' -OutFile $ytArchive
+          if ((Get-FileHash $ytArchive).Hash -ne '824860984b96ca01de09f98f7bfd74ed7bbdce72a3340b51af8b9dc5ee037a5f') {
+            throw 'Unexpected yt-dlp archive'
+          }
+          $ytDir = Join-Path $tools 'yt-dlp'
+          Expand-Archive $ytArchive -DestinationPath $ytDir
+          $env:MP3_DOWNLOADER_YTDLP_PATH = Join-Path $ytDir 'yt-dlp.exe'
+          python -m pip install --disable-pip-version-check 'imageio-ffmpeg==0.6.0'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $ff = python -c "import imageio_ffmpeg;print(imageio_ffmpeg.get_ffmpeg_exe())"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item -LiteralPath $ff -Destination (Join-Path $tools 'ffmpeg.exe')
+          $env:PATH = "$tools;$env:PATH"
+          $env:MP3_DOWNLOADER_FFMPEG_PATH = Join-Path $tools 'ffmpeg.exe'
+          $testExe = Join-Path (Split-Path $env:MP3_RUST_EXE) 'Mp3_Downloader_Rust_test.exe'
+          python rust-app/tests/run_fixture.py $testExe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:

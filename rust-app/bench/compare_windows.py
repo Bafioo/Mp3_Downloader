@@ -194,11 +194,11 @@ def capture(hwnd, dest):
         g.DeleteDC(mem)
         u.ReleaseDC(None,screen)
 
-def ink_button(image):
+def ink_button(image, min_x=12, max_x=65):
     width,height,rows,_ = image
     colour = bytes((32,29,29))
     for y in range(65,min(height-5,245)):
-        for x in range(12,min(65,width-35)):
+        for x in range(min_x,min(max_x,width-35)):
             end = x
             row = rows[y]
             while end < min(175,width) and row[end*3:end*3+3] == colour:
@@ -257,7 +257,9 @@ def inspect(exe, cwd, out, label):
                 if scenario == "narrow_links":
                     resize(hw,420,430)
                 if scenario == "narrow_songs":
-                    click(hw,x+10,y)
+                    # Text wrapping at the smaller width can move the whole row.
+                    _, _, y_narrow = ink_button(images["narrow_links"], right+4, right+25)
+                    click(hw,x+10,y_narrow)
                 image = capture(hw,out/f"{label}-{scenario}.png")
                 if scenario == "default_links" and image[:3]==images["default_songs"][:3]:
                     raise RuntimeError("Source button click did not change client pixels")

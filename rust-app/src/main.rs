@@ -129,6 +129,7 @@ mod os {
 }
 
 impl Api {
+    #[allow(clippy::missing_transmute_annotations)] // The Api fields declare the exact ABI.
     fn load() -> Result<Self, String> {
         let (tcl_name, tk_name) = if cfg!(windows) {
             ("tcl86t.dll", "tk86t.dll")
@@ -435,7 +436,16 @@ fn run() -> Result<(), String> {
         .map(|p| display_path(p))
         .unwrap_or_default();
     api.call(raw, &["set", "app_icon", &icon])?;
-    api.script(raw, include_str!("ui.tcl")).map_err(|e| {
+    // Tcl_EvalEx does not normalize CRLF like Tcl source does.
+    let source = include_str!("ui.tcl");
+    let normalized;
+    let source = if source.contains("\r\n") {
+        normalized = source.replace("\r\n", "\n");
+        &normalized
+    } else {
+        source
+    };
+    api.script(raw, source).map_err(|e| {
         let details = api.call(raw, &["set", "errorInfo"]).unwrap_or_default();
         format!("GUI: {e}\n{details}")
     })?;

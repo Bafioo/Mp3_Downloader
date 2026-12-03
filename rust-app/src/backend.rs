@@ -242,7 +242,7 @@ fn parse_version(output: &str) -> Option<[u32; 3]> {
     let first = output.find(|c: char| c.is_ascii_digit())?;
     let version = &output[first..];
     let mut result = [0; 3];
-    for (part, slot) in version.split('.').zip(&mut result) {
+    for (part, slot) in version.split(['.', '-']).zip(&mut result) {
         let end = part
             .find(|c: char| !c.is_ascii_digit())
             .unwrap_or(part.len());
@@ -567,10 +567,12 @@ fn stream(
         if connected {
             match lines.recv_timeout(Duration::from_millis(12)) {
                 Ok((line, error)) => {
-                    if error && !line.trim().is_empty() && !line.starts_with("MP3-P\t") {
-                        if line.starts_with("ERROR:") || last_error.is_empty() {
-                            last_error = line.chars().take(8192).collect();
-                        }
+                    if error
+                        && !line.trim().is_empty()
+                        && !line.starts_with("MP3-P\t")
+                        && (line.starts_with("ERROR:") || !last_error.starts_with("ERROR:"))
+                    {
+                        last_error = line.chars().take(8192).collect();
                     }
                     receive(&line, error);
                 }
@@ -812,7 +814,7 @@ mod tests {
         assert_eq!(parse_version("deno 2.3.0 (release)"), Some([2, 3, 0]));
         assert_eq!(
             parse_version("QuickJS version 2024-01-13"),
-            Some([2024, 0, 0])
+            Some([2024, 1, 13])
         );
         assert_eq!(
             variants("THASUPREME title"),
