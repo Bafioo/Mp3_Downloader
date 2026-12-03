@@ -1,16 +1,9 @@
-<p align="center">
-  <img src="Images/icon.png" width="112" height="112" alt="MP3 Downloader logo: headphones around a download arrow">
-</p>
-
-# MP3 Downloader
-
-MP3 Downloader is a small Python tool that reads a list of songs, searches
-YouTube for each entry, and saves the best audio result as an MP3 file. It can
-be used from the command line or through a simple desktop interface.
-
-It is built on top of [`yt-dlp`](https://github.com/yt-dlp/yt-dlp),
-`yt-dlp-ejs`, a supported JavaScript runtime, and `ffmpeg`, with a simple
-text-file workflow that makes it easy to process many tracks at once.
+<div align="center">
+  <img src="Images/icon.png" width="112" height="112" alt="MP3 Downloader logo: black headphones around a download arrow on a white background">
+  <h1>MP3 Downloader</h1>
+  <p>Turn a list of songs or individual YouTube links into MP3 files.<br>Use the desktop app or run it from the command line.</p>
+  <p>Built with <a href="https://github.com/yt-dlp/yt-dlp">yt-dlp</a> and FFmpeg.</p>
+</div>
 
 ## Features
 
