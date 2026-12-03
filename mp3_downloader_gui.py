@@ -25,10 +25,9 @@ from mp3_download import (
 
 
 WINDOW_SIZE = "760x700"
-SOURCE_PANEL_HEIGHT = 150
+MIN_WINDOW_WIDTH = 360
+MIN_WINDOW_HEIGHT = 320
 ICON_PATH = Path(__file__).resolve().parent / "Images" / "icon.png"
-BUTTON_WIDTH = 18
-CONTROL_HEIGHT = 26
 CONTROL_PADY = 3
 
 CANVAS = "#fdfcfc"
@@ -44,6 +43,10 @@ ASH = "#9a9898"
 SUCCESS = "#30d158"
 DANGER = "#ff3b30"
 BAR_WIDTH = 24
+LOG_BACKLOG = 800
+LOG_LINES = 400
+LOG_MESSAGE_LIMIT = 1200
+LOG_BATCH = 64
 
 WORDMARK = r"""
  __  __ ____ _____   ____   _____        ___   _ _     ___    _    ____  _____ ____
@@ -82,14 +85,14 @@ class Mp3DownloaderGui(tk.Tk):
 
         self.title("mp3-downloader")
         self.geometry(WINDOW_SIZE)
-        self.minsize(680, 620)
+        self.minsize(MIN_WINDOW_WIDTH, MIN_WINDOW_HEIGHT)
         self.configure(bg=CANVAS)
 
         self.mono = _mono_font(self)
-        self.log_queue: queue.Queue[tuple[str, str]] = queue.Queue()
+        self.log_queue: queue.Queue[tuple[str, str]] = queue.Queue(maxsize=LOG_BACKLOG)
         self.ui_queue: queue.Queue[Callable[[], None]] = queue.Queue()
         self.worker_thread: threading.Thread | None = None
-        self.logo_image: tk.PhotoImage | None = self._load_logo_image()
+        self.logo_image: tk.PhotoImage | None = None
 
         self.input_file = tk.StringVar(value=str(Path(DEFAULT_INPUT_FILE).resolve()))
         self.output_dir = tk.StringVar(value=str(Path(DEFAULT_OUTPUT_DIR).resolve()))
@@ -97,12 +100,12 @@ class Mp3DownloaderGui(tk.Tk):
         self.mode = tk.StringVar(value="songs")
 
         self._build_layout()
-        self._set_title_bar_color()
-        self._poll_log_queue()
+        self.after_idle(self._set_title_bar_color)
+        self.after(120, self._apply_icon)
+        self.after(100, self._poll_log_queue)
 
     def _set_title_bar_color(self) -> None:
         try:
-            self.update_idletasks()
             hwnd = ctypes.windll.user32.GetParent(self.winfo_id())
             caption_color = ctypes.c_int(0x00FCFCFD)
             text_color = ctypes.c_int(0x001D1D20)
@@ -115,18 +118,24 @@ class Mp3DownloaderGui(tk.Tk):
         except (AttributeError, OSError, tk.TclError):
             return
 
+    def _apply_icon(self) -> None:
+        self.logo_image = self._load_logo_image()
+
     def _load_logo_image(self) -> tk.PhotoImage | None:
         if not ICON_PATH.exists():
             return None
         try:
             logo = tk.PhotoImage(file=ICON_PATH)
+            factor = max(1, (max(logo.width(), logo.height()) + 63) // 64)
+            if factor > 1:
+                logo = logo.subsample(factor)
             self.iconphoto(True, logo)
             return logo
         except tk.TclError:
             return None
 
     def _label(self, parent: tk.Widget, text: str, fg: str = BODY, bold: bool = False) -> tk.Label:
-        return tk.Label(
+        label = tk.Label(
             parent,
             text=text,
             bg=CANVAS,
@@ -136,13 +145,22 @@ class Mp3DownloaderGui(tk.Tk):
             justify="left",
         )
 
+        label.bind("<Configure>", self._wrap_label)
+        return label
+
+    def _wrap_label(self, event: tk.Event) -> None:
+        label = event.widget
+        width = max(1, event.width - 4)
+        if int(label.cget("wraplength")) != width:
+            label.configure(wraplength=width)
+            self._schedule_form_size()
+
     def _button(
         self,
         parent: tk.Widget,
         text: str,
         primary: bool,
         command: Callable[[], None],
-        width: int | None = BUTTON_WIDTH,
     ) -> tk.Button:
         return tk.Button(
             parent,
@@ -156,34 +174,47 @@ class Mp3DownloaderGui(tk.Tk):
             font=(self.mono, 10),
             relief="solid",
             borderwidth=1,
-            highlightthickness=0,
-            width=width or 0,
-            padx=20,
+            highlightthickness=1,
+            highlightcolor=INK,
+            highlightbackground=CANVAS,
+            padx=12,
             pady=CONTROL_PADY,
             cursor="hand2",
         )
 
     def _build_layout(self) -> None:
-        root = tk.Frame(self, bg=CANVAS, padx=24, pady=16)
-        root.pack(fill="both", expand=True)
+        viewport = tk.Frame(self, bg=CANVAS)
+        viewport.pack(fill="both", expand=True)
+        self.form_canvas = tk.Canvas(
+            viewport, bg=CANVAS, borderwidth=0, highlightthickness=0, yscrollincrement=16
+        )
+        self.form_scroll = tk.Scrollbar(
+            viewport, orient="vertical", command=self.form_canvas.yview, takefocus=True
+        )
+        self.form_scroll.pack(side="right", fill="y")
+        self.form_canvas.pack(side="left", fill="both", expand=True)
+        self.form_canvas.configure(yscrollcommand=self.form_scroll.set)
+        root = self.form = tk.Frame(self.form_canvas, bg=CANVAS, padx=16, pady=12)
+        self.form_window = self.form_canvas.create_window(0, 0, window=root, anchor="nw")
+        self._form_resize_id: str | None = None
+        self.form_canvas.bind("<Configure>", self._schedule_form_size)
+        root.bind("<Configure>", self._schedule_form_size)
+        for event in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
+            self.bind(event, self._scroll_form, add="+")
+        self.bind("<FocusIn>", self._reveal_focus, add="+")
 
-        tk.Label(
-            root,
-            text=WORDMARK,
-            bg=CANVAS,
-            fg=INK,
-            font=(self.mono, 6),
-            anchor="w",
-            justify="left",
-        ).pack(fill="x")
-
+        self.wordmark_label = tk.Label(
+            root, text=WORDMARK, bg=CANVAS, fg=INK,
+            font=(self.mono, 6), anchor="w", justify="left",
+        )
+        self.wordmark_width = self.wordmark_label.winfo_reqwidth()
+        self.wordmark_label.pack(fill="x")
         self._label(
             root,
             "scarica audio mp3 da brani o link youtube. niente fronzoli.",
             fg=MUTE,
-        ).pack(fill="x", pady=(12, 0))
-
-        tk.Frame(root, bg=HAIRLINE, height=1).pack(fill="x", pady=16)
+        ).pack(fill="x", pady=(5, 0))
+        tk.Frame(root, bg=HAIRLINE, height=1).pack(fill="x", pady=10)
 
         self._label(root, "[+] sorgente", fg=INK, bold=True).pack(fill="x")
         mode_row = tk.Frame(root, bg=CANVAS)
@@ -193,7 +224,6 @@ class Mp3DownloaderGui(tk.Tk):
             "[brani]",
             primary=True,
             command=lambda: self._set_mode("songs"),
-            width=BUTTON_WIDTH,
         )
         self.songs_mode_button.pack(side="left")
         self.links_mode_button = self._button(
@@ -201,48 +231,40 @@ class Mp3DownloaderGui(tk.Tk):
             "[link]",
             primary=False,
             command=lambda: self._set_mode("links"),
-            width=BUTTON_WIDTH,
         )
         self.links_mode_button.pack(side="left", padx=(8, 0))
 
-        self.source_stack = tk.Frame(root, bg=CANVAS, height=SOURCE_PANEL_HEIGHT)
+        self.source_stack = tk.Frame(root, bg=CANVAS)
         self.source_stack.pack(fill="x")
-        self.source_stack.pack_propagate(False)
-
+        self.source_stack.bind("<Configure>", self._schedule_form_size)
         self.songs_panel = tk.Frame(self.source_stack, bg=CANVAS)
         self.links_panel = tk.Frame(self.source_stack, bg=CANVAS)
         self._build_songs_panel(self.songs_panel)
         self._build_links_panel(self.links_panel)
-        self.songs_panel.place(relx=0, rely=0, relwidth=1, relheight=1)
-        self.links_panel.place(relx=0, rely=0, relwidth=1, relheight=1)
-        self.songs_panel.tkraise()
+        self.songs_panel.pack(fill="x")
 
         self._label(root, "[+] cartella output", fg=INK, bold=True).pack(
-            fill="x", pady=(16, 0)
+            fill="x", pady=(10, 0)
         )
-        out_row = tk.Frame(root, bg=CANVAS)
+        out_row = self.output_row = tk.Frame(root, bg=CANVAS)
         out_row.pack(fill="x", pady=(6, 0))
+        out_row.bind("<Configure>", self._schedule_form_size)
+        out_row.columnconfigure(1, weight=1)
         self.output_dir_button = self._button(
             out_row,
             "[scegli cartella]",
             primary=False,
             command=self._choose_output_dir,
-            width=BUTTON_WIDTH,
         )
-        self.output_dir_button.pack(side="left")
-        self.output_entry_frame = tk.Frame(
-            out_row,
-            bg=CANVAS,
-            height=CONTROL_HEIGHT,
-        )
-        self.output_entry_frame.pack(side="left", fill="x", expand=True, padx=(8, 0))
-        self.output_entry_frame.pack_propagate(False)
+        self.output_dir_button.grid(row=0, column=0, sticky="w")
+        self.output_dir_button.bind("<Configure>", self._schedule_form_size)
         self.output_dir_entry = tk.Entry(
-            self.output_entry_frame,
+            out_row,
             textvariable=self.output_dir,
             bg=SOFT,
             fg=INK,
             insertbackground=INK,
+            width=1,
             font=(self.mono, 10),
             relief="solid",
             borderwidth=1,
@@ -250,7 +272,7 @@ class Mp3DownloaderGui(tk.Tk):
             highlightcolor=INK,
             highlightbackground=HAIRLINE,
         )
-        self.output_dir_entry.pack(fill="both", expand=True)
+        self.output_dir_entry.grid(row=0, column=1, sticky="nsew", padx=(8, 0))
 
         archive_row = tk.Frame(root, bg=CANVAS)
         archive_row.pack(fill="x", pady=(10, 0))
@@ -265,34 +287,124 @@ class Mp3DownloaderGui(tk.Tk):
             selectcolor=CANVAS,
             font=(self.mono, 10),
             relief="flat",
-            highlightthickness=0,
+            highlightthickness=1,
+            highlightcolor=INK,
+            highlightbackground=CANVAS,
             anchor="w",
         ).pack(side="left")
 
         btn_row = tk.Frame(root, bg=CANVAS)
-        btn_row.pack(fill="x", pady=(16, 0))
+        btn_row.pack(fill="x", pady=(10, 0))
         self.download_button = self._button(
             btn_row, "[scarica mp3]", primary=True, command=self._download
         )
         self.download_button.pack(side="left")
 
-        self._label(root, "[x] log", fg=INK, bold=True).pack(fill="x", pady=(16, 0))
+        self._label(root, "[x] log", fg=INK, bold=True).pack(fill="x", pady=(10, 0))
+        log_row = tk.Frame(root, bg=DARK)
+        log_row.pack(fill="both", expand=True, pady=(6, 0))
+        log_scroll = tk.Scrollbar(log_row, orient="vertical")
+        log_scroll.pack(side="right", fill="y")
         self.log_text = tk.Text(
-            root,
-            height=12,
+            log_row,
+            height=7,
+            width=1,
             bg=DARK,
             fg=ON_DARK,
             insertbackground=ON_DARK,
             font=(self.mono, 10),
             relief="flat",
             borderwidth=0,
-            highlightthickness=0,
+            highlightthickness=1,
+            highlightbackground=DARK,
+            highlightcolor=ON_DARK,
+            takefocus=True,
             padx=12,
             pady=8,
             wrap="word",
             state="disabled",
         )
-        self.log_text.pack(fill="both", expand=True, pady=(6, 0))
+        self.log_text.configure(yscrollcommand=log_scroll.set)
+        log_scroll.configure(command=self.log_text.yview)
+        self.log_text.pack(side="left", fill="both", expand=True)
+        for key, amount, unit in (
+            ("<Up>", -1, "units"), ("<Down>", 1, "units"),
+            ("<Prior>", -1, "pages"), ("<Next>", 1, "pages"),
+        ):
+            self.log_text.bind(key, lambda _event, count=amount, kind=unit: self._scroll_log(count, kind))
+
+    def _scroll_log(self, amount: int, unit: str) -> str:
+        self.log_text.yview_scroll(amount, unit)
+        return "break"
+
+    def _schedule_form_size(self, _event: tk.Event | None = None) -> None:
+        if self._form_resize_id is None:
+            self._form_resize_id = self.after_idle(self._sync_form_size)
+
+    def _sync_form_size(self) -> None:
+        self._form_resize_id = None
+        canvas = self.form_canvas
+        width = max(1, canvas.winfo_width())
+        compact = width - 32 < self.wordmark_width
+        title = "mp3-downloader" if compact else WORDMARK
+        if self.wordmark_label.cget("text") != title:
+            font = (self.mono, 10, "bold") if compact else (self.mono, 6)
+            self.wordmark_label.configure(text=title, font=font)
+            self._schedule_form_size()
+
+        # Keep a useful editing width when larger system fonts or DPI make the
+        # folder button take up most of a narrow row.
+        entry_minimum = max(100, 8 * self.output_dir_entry.winfo_reqwidth())
+        stack_output = width - 32 < self.output_dir_button.winfo_reqwidth() + 8 + entry_minimum
+        if getattr(self, "_stack_output", False) != stack_output:
+            self._stack_output = stack_output
+            if stack_output:
+                self.output_dir_button.grid_configure(columnspan=2)
+                self.output_dir_entry.grid_configure(row=1, column=0, columnspan=2, padx=0, pady=(4, 0))
+            else:
+                self.output_dir_button.grid_configure(columnspan=1)
+                self.output_dir_entry.grid_configure(row=0, column=1, columnspan=1, padx=(8, 0), pady=0)
+            self._schedule_form_size()
+
+        height = max(canvas.winfo_height(), self.form.winfo_reqheight())
+        size = (width, height)
+        if getattr(self, "_form_size", None) != size:
+            self._form_size = size
+            canvas.itemconfigure(self.form_window, width=width, height=height)
+            canvas.configure(scrollregion=(0, 0, width, height))
+
+    def _scroll_form(self, event: tk.Event) -> str | None:
+        # Keep each text box's native wheel scrolling; the surrounding form is
+        # independently scrollable using its gutter or anywhere outside text.
+        if isinstance(event.widget, tk.Text) or self.form_canvas.yview() == (0.0, 1.0):
+            return None
+        if event.num == 4:
+            steps = -1
+        elif event.num == 5:
+            steps = 1
+        elif event.delta:
+            steps = -(max(1, abs(event.delta) // 120)) * (1 if event.delta > 0 else -1)
+        else:
+            return None
+        self.form_canvas.yview_scroll(steps * 3, "units")
+        return "break"
+
+    def _reveal_focus(self, event: tk.Event) -> None:
+        widget = event.widget
+        current = widget
+        while current is not None and current is not self.form:
+            current = getattr(current, "master", None)
+        if current is None or widget is self.form or not widget.winfo_ismapped():
+            return
+        canvas = self.form_canvas
+        top = widget.winfo_rooty() - self.form.winfo_rooty()
+        bottom = top + widget.winfo_height()
+        view_top = canvas.canvasy(0)
+        height = canvas.winfo_height()
+        if top < view_top:
+            canvas.yview_moveto(max(0, top - 8) / max(1, self.form.winfo_height()))
+        elif bottom > view_top + height:
+            canvas.yview_moveto(max(0, bottom - height + 8) / max(1, self.form.winfo_height()))
 
     def _build_songs_panel(self, parent: tk.Frame) -> None:
         self._label(parent, "uno per riga. manuale prima del file.", fg=MUTE).pack(
@@ -308,7 +420,6 @@ class Mp3DownloaderGui(tk.Tk):
             "[scegli file]",
             primary=False,
             command=self._choose_input_file,
-            width=BUTTON_WIDTH,
         )
         self.input_file_button.pack(side="left")
 
@@ -323,6 +434,7 @@ class Mp3DownloaderGui(tk.Tk):
         return tk.Text(
             parent,
             height=height,
+            width=1,
             bg=SOFT,
             fg=INK,
             insertbackground=INK,
@@ -339,10 +451,18 @@ class Mp3DownloaderGui(tk.Tk):
 
     def _set_mode(self, mode: str) -> None:
         self.mode.set(mode)
-        if mode == "links":
-            self.links_panel.tkraise()
-        else:
-            self.songs_panel.tkraise()
+        active, inactive = (
+            (self.links_panel, self.songs_panel) if mode == "links"
+            else (self.songs_panel, self.links_panel)
+        )
+        if not active.winfo_manager():
+            move_focus = self.focus_get() in (self.manual_songs_text, self.youtube_urls_text)
+            inactive.pack_forget()
+            active.pack(fill="x")
+            self._schedule_form_size()
+            if move_focus:
+                field = self.youtube_urls_text if mode == "links" else self.manual_songs_text
+                field.focus_set()
         self.songs_mode_button.configure(
             bg=INK if mode == "songs" else CANVAS,
             fg=CANVAS if mode == "songs" else INK,
@@ -503,29 +623,62 @@ class Mp3DownloaderGui(tk.Tk):
             self.ui_queue.put(apply_state)
 
     def _log(self, message: str, color: str = ON_DARK) -> None:
-        self.log_queue.put((message, color))
+        if len(message) > LOG_MESSAGE_LIMIT:
+            message = message[:LOG_MESSAGE_LIMIT - 1] + "…"
+        entry = (message, color)
+        try:
+            self.log_queue.put_nowait(entry)
+        except queue.Full:
+            # Keep recent activity without blocking a download when the view
+            # is busy. The queue is shared with the main UI thread.
+            try:
+                self.log_queue.get_nowait()
+            except queue.Empty:
+                pass
+            try:
+                self.log_queue.put_nowait(entry)
+            except queue.Full:
+                pass
 
     def _poll_log_queue(self) -> None:
-        while True:
+        for _ in range(LOG_BATCH):
             try:
                 ui_action = self.ui_queue.get_nowait()
             except queue.Empty:
                 break
             ui_action()
 
-        while True:
+        batch: list[tuple[str, str]] = []
+        for _ in range(LOG_BATCH):
             try:
-                message, color = self.log_queue.get_nowait()
+                batch.append(self.log_queue.get_nowait())
             except queue.Empty:
                 break
-            tag = f"c_{color}"
-            self.log_text.configure(state="normal")
-            if tag not in self.log_text.tag_names():
-                self.log_text.tag_configure(tag, foreground=color)
-            self.log_text.insert("end", message + "\n", tag)
-            self.log_text.see("end")
-            self.log_text.configure(state="disabled")
-        self.after(100, self._poll_log_queue)
+        if batch:
+            log = self.log_text
+            follow = log.yview()[1] >= 0.999
+            log.configure(state="normal")
+            try:
+                tags = set(log.tag_names())
+                chunks = []
+                for message, color in batch:
+                    tag = f"c_{color}"
+                    if tag not in tags:
+                        log.tag_configure(tag, foreground=color)
+                        tags.add(tag)
+                    chunks.extend((message + "\n", (tag,)))
+                log.insert("end", *chunks)
+                lines = int(log.index("end-1c").split(".", 1)[0]) - 1
+                overflow = lines - LOG_LINES
+                if overflow > 0:
+                    log.delete("1.0", f"{overflow + 1}.0")
+                if follow:
+                    log.see("end")
+            finally:
+                log.configure(state="disabled")
+        busy = not self.ui_queue.empty() or not self.log_queue.empty()
+        self.after(16 if busy else 100, self._poll_log_queue)
+
 
 
 def main() -> int:

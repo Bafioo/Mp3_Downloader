@@ -16,15 +16,15 @@ Blank lines and lines starting with # are ignored.
 
 from __future__ import annotations
 
-import argparse
 import os
 import re
-import shutil
-import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable, Iterable, Sequence
+from typing import TYPE_CHECKING, Any, Callable, Iterable, Sequence
+
+if TYPE_CHECKING:
+    import argparse
 
 
 DEFAULT_INPUT_FILE = "songs.txt"
@@ -190,12 +190,27 @@ def _check_executable_output(
     args: tuple[str, ...],
     timeout: int = 8,
 ) -> str | None:
+    if not _safe_exists(executable):
+        return None
+
+    import subprocess
+
+    # These are noninteractive probes. Without this flag, Windows creates a
+    # console for ffmpeg, Deno, or Node when the GUI is built with --windowed.
+    # yt-dlp already hides the console for its own subprocesses.
+    run_options: dict[str, Any] = {}
+    if sys.platform == "win32":
+        run_options["creationflags"] = subprocess.CREATE_NO_WINDOW
+
     try:
         completed = subprocess.run(
             [str(executable), *args],
+            stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
+            errors="replace",
+            **run_options,
             timeout=timeout,
             check=False,
         )
@@ -290,13 +305,15 @@ def _iter_winget_ffmpeg_candidates(executable_name: str) -> Iterable[Path]:
 
 
 def _iter_ffmpeg_candidates(executable_name: str) -> Iterable[Path]:
+    from shutil import which
+
     env_candidate = _candidate_from_env("MP3_DOWNLOADER_FFMPEG_PATH", executable_name)
     if env_candidate is not None:
         yield env_candidate
 
     yield from _iter_bundled_executable_candidates(executable_name)
 
-    path_candidate = shutil.which(executable_name)
+    path_candidate = which(executable_name)
     if path_candidate:
         yield Path(path_candidate)
 
@@ -402,6 +419,8 @@ def _iter_javascript_runtime_names() -> Iterable[str]:
 
 
 def _iter_javascript_runtime_candidates(runtime_name: str) -> Iterable[Path]:
+    from shutil import which
+
     env_candidate = os.environ.get(f"MP3_DOWNLOADER_{runtime_name.upper()}_PATH")
 
     for executable_name in _runtime_executable_names(runtime_name):
@@ -415,7 +434,7 @@ def _iter_javascript_runtime_candidates(runtime_name: str) -> Iterable[Path]:
 
         yield from _iter_bundled_executable_candidates(executable_name)
 
-        path_candidate = shutil.which(executable_name)
+        path_candidate = which(executable_name)
         if path_candidate:
             yield Path(path_candidate)
 
@@ -684,20 +703,22 @@ def download_mp3(
                 candidates = [query]
             else:
                 candidates = []
-                for search_query in _search_query_variants(query):
-                    search_options = dict(options)
-                    search_options["skip_download"] = True
-                    search_options["extract_flat"] = "in_playlist"
-                    with yt_dlp.YoutubeDL(search_options) as ydl:
+                search_options = dict(options, skip_download=True, extract_flat="in_playlist")
+                # Metadata lookup does not need a downloader progress hook,
+                # FFmpeg conversion, or the on-disk download archive.
+                for option in ("postprocessors", "progress_hooks", "download_archive"):
+                    search_options.pop(option, None)
+                with yt_dlp.YoutubeDL(search_options) as ydl:
+                    for search_query in _search_query_variants(query):
                         search_info = ydl.extract_info(
                             f"ytsearch8:{search_query}", download=False
                         )
-                    candidates.extend(
-                        entry.get("webpage_url")
-                        or f"https://www.youtube.com/watch?v={entry['id']}"
-                        for entry in (search_info.get("entries") or [])
-                        if entry and (entry.get("webpage_url") or entry.get("id"))
-                    )
+                        candidates.extend(
+                            entry.get("webpage_url")
+                            or f"https://www.youtube.com/watch?v={entry['id']}"
+                            for entry in ((search_info or {}).get("entries") or [])
+                            if entry and (entry.get("webpage_url") or entry.get("id"))
+                        )
                 candidates = list(dict.fromkeys(candidates))
 
             last_candidate_error: Exception | None = None
@@ -740,6 +761,8 @@ def download_mp3(
 
 
 def parse_args() -> argparse.Namespace:
+    import argparse
+
     parser = argparse.ArgumentParser(
         description="Search songs from a text file and download them from YouTube as MP3."
     )

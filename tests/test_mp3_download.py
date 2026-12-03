@@ -1,9 +1,12 @@
 from __future__ import annotations
 
 import os
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 import mp3_download
@@ -54,16 +57,19 @@ class ErrorHandlingTests(unittest.TestCase):
 
 class RuntimeOptionTests(unittest.TestCase):
     def test_build_ydl_options_sets_js_runtime_and_ejs_policy(self) -> None:
+        runtime_path = Path("tools") / "node.exe"
+        ffmpeg_path = Path("ffmpeg") / "bin" / "ffmpeg.exe"
+        archive_file = Path("downloads") / "downloaded.txt"
         runtime = mp3_download.JavascriptRuntime(
             "node",
-            Path(r"C:\Program Files\nodejs\node.exe"),
+            runtime_path,
             "24.18.0",
         )
 
         options = mp3_download.build_ydl_options(
             Path("downloads"),
-            Path("downloads/downloaded.txt"),
-            Path(r"C:\ffmpeg\bin\ffmpeg.exe"),
+            archive_file,
+            ffmpeg_path,
             quiet=True,
             progress_hook=None,
             js_runtime=runtime,
@@ -72,11 +78,11 @@ class RuntimeOptionTests(unittest.TestCase):
 
         self.assertEqual(
             options["js_runtimes"],
-            {"node": {"path": r"C:\Program Files\nodejs\node.exe"}},
+            {"node": {"path": str(runtime_path)}},
         )
         self.assertEqual(options["remote_components"], [])
-        self.assertEqual(options["ffmpeg_location"], r"C:\ffmpeg\bin")
-        self.assertEqual(options["download_archive"], "downloads\\downloaded.txt")
+        self.assertEqual(options["ffmpeg_location"], str(ffmpeg_path.parent))
+        self.assertEqual(options["download_archive"], str(archive_file))
         self.assertEqual(options["source_address"], "0.0.0.0")
         self.assertEqual(options["retries"], 3)
         self.assertEqual(options["fragment_retries"], 3)
@@ -165,6 +171,88 @@ class RuntimeOptionTests(unittest.TestCase):
         check_output.side_effect = fake_output
 
         self.assertIsNone(mp3_download.find_javascript_runtime())
+
+
+class ExecutableProbeTests(unittest.TestCase):
+    @mock.patch("mp3_download._safe_exists", return_value=True)
+    @mock.patch("subprocess.run")
+    def test_windows_probe_hides_the_console(self, run: mock.Mock, _exists: mock.Mock) -> None:
+        run.return_value = SimpleNamespace(returncode=0, stdout="v24.18.0", stderr="")
+        exe = Path("node.exe")
+        with mock.patch.object(sys, "platform", "win32"), mock.patch.object(
+            subprocess, "CREATE_NO_WINDOW", 0x08000000, create=True
+        ):
+            self.assertEqual(
+                mp3_download._check_executable_output(exe, ("--version",)), "v24.18.0"
+            )
+
+        self.assertEqual(run.call_args.args[0], [str(exe), "--version"])
+        self.assertEqual(run.call_args.kwargs["creationflags"], 0x08000000)
+        self.assertEqual(run.call_args.kwargs["stdin"], subprocess.DEVNULL)
+
+    @mock.patch("mp3_download._safe_exists", return_value=True)
+    @mock.patch("subprocess.run")
+    def test_other_platform_probe_does_not_pass_windows_flags(
+        self, run: mock.Mock, _exists: mock.Mock
+    ) -> None:
+        run.return_value = SimpleNamespace(returncode=0, stdout="v24.18.0", stderr="")
+        exe = Path("node")
+        with mock.patch.object(sys, "platform", "linux"):
+            mp3_download._check_executable_output(exe, ("--version",))
+
+        self.assertNotIn("creationflags", run.call_args.kwargs)
+
+    @mock.patch("mp3_download._safe_exists", return_value=False)
+    @mock.patch("subprocess.run")
+    def test_missing_candidate_does_not_spawn_a_process(
+        self, run: mock.Mock, _exists: mock.Mock
+    ) -> None:
+        self.assertIsNone(mp3_download._check_executable_output(Path("missing"), ("--version",)))
+        run.assert_not_called()
+
+
+class SearchSessionTests(unittest.TestCase):
+    @mock.patch("mp3_download._search_query_variants", return_value=["first", "second"])
+    @mock.patch("mp3_download.build_ydl_options")
+    def test_variants_share_a_metadata_only_session(
+        self, build_options: mock.Mock, _variants: mock.Mock
+    ) -> None:
+        built_options = {
+            "postprocessors": [{"key": "FFmpegExtractAudio"}],
+            "progress_hooks": [object()],
+            "download_archive": "archive.txt",
+            "cookiefile": "cookies.txt",
+        }
+        build_options.return_value = built_options
+        metadata = mock.MagicMock()
+        metadata.__enter__.return_value = metadata
+        metadata.extract_info.side_effect = [None, {"entries": [{"id": "test-id"}]}]
+        downloader = mock.MagicMock()
+        downloader.__enter__.return_value = downloader
+        downloader.extract_info.return_value = {"title": "Test song"}
+        youtube_dl = mock.Mock(side_effect=[metadata, downloader])
+        runtime = mp3_download.JavascriptRuntime("node", Path("node"), "24.0.0")
+
+        with mock.patch.dict(sys.modules, {"yt_dlp": SimpleNamespace(YoutubeDL=youtube_dl)}):
+            title = mp3_download.download_mp3(
+                "test song", Path("downloads"), None, Path("ffmpeg"), js_runtime=runtime
+            )
+
+        self.assertEqual(title, "Test song")
+        self.assertEqual(youtube_dl.call_count, 2)
+        search_options = youtube_dl.call_args_list[0].args[0]
+        self.assertEqual(
+            search_options,
+            {"skip_download": True, "extract_flat": "in_playlist", "cookiefile": "cookies.txt"},
+        )
+        self.assertIs(youtube_dl.call_args_list[1].args[0], built_options)
+        metadata.extract_info.assert_has_calls([
+            mock.call("ytsearch8:first", download=False),
+            mock.call("ytsearch8:second", download=False),
+        ])
+        downloader.extract_info.assert_called_once_with(
+            "https://www.youtube.com/watch?v=test-id", download=True
+        )
 
 
 class FfmpegDiscoveryTests(unittest.TestCase):
