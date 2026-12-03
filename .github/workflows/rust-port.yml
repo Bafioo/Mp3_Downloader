@@ -1,0 +1,154 @@
+name: Rust port Windows benchmark
+
+on:
+  push:
+    branches: [rust-port]
+    paths:
+      - 'rust-app/**'
+      - 'Images/icon.png'
+      - '.github/workflows/rust-port.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-port-benchmark-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compare:
+    runs-on: windows-2022
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - name: Test and build Rust in release mode
+        working-directory: rust-app
+        run: |
+          rustc --version
+          cargo test --locked
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo build --locked --release
+      - name: Stage verified baseline and matching Tcl/Tk runtime
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $url = 'https://github.com/Bafioo/Mp3_Downloader/releases/download/v1.1.6/Mp3_Downloader_portable_win64.zip'
+          $oldZip = Join-Path $env:RUNNER_TEMP 'mp3_python_v1.1.6.zip'
+          Invoke-WebRequest -Uri $url -OutFile $oldZip
+          $expected = '06460bb4156561dddabcfbb3215edf97d8fa9ee003c35369067d0b8678081ca1'
+          if ((Get-FileHash $oldZip).Hash -ne $expected) { throw 'Baseline archive checksum mismatch' }
+          $oldRoot = Join-Path $env:RUNNER_TEMP 'mp3_baseline_1_1_6'
+          Expand-Archive -LiteralPath $oldZip -DestinationPath $oldRoot
+          $old = Join-Path $oldRoot 'Mp3_Downloader'
+          $tk = Join-Path $old '_internal'
+          $new = Join-Path $env:RUNNER_TEMP 'Mp3_Downloader_Rust'
+          New-Item -ItemType Directory -Force "$new/lib", "$new/Images", 'out/benchmark', 'out/portable' | Out-Null
+          Copy-Item 'rust-app/target/release/mp3-downloader-rust.exe' "$new/Mp3_Downloader_Rust.exe"
+          Copy-Item 'Images/icon.png' "$new/Images/icon.png"
+          Copy-Item "$tk/tcl86t.dll", "$tk/tk86t.dll", "$tk/VCRUNTIME140.dll", "$tk/VCRUNTIME140_1.dll", "$tk/zlib1.dll" $new
+          Copy-Item -Recurse "$tk/_tcl_data" "$new/lib/tcl8.6"
+          Copy-Item -Recurse "$tk/_tk_data" "$new/lib/tk8.6"
+          Copy-Item -Recurse "$tk/tcl8" "$new/lib/tcl8"
+          Invoke-WebRequest -Uri 'https://raw.githubusercontent.com/tcltk/tcl/core-8-6-15/license.terms' -OutFile "$new/lib/tcl8.6/license.terms"
+          if ((Get-FileHash "$new/lib/tcl8.6/license.terms").Hash -ne 'c0a69a2bfd757361ec7e6143973b103c90409316b49e9c88db26ad6388e79f16') {
+            throw 'Unexpected Tcl license content'
+          }
+          Invoke-WebRequest -Uri 'https://raw.githubusercontent.com/madler/zlib/v1.3.1/LICENSE' -OutFile "$new/LICENSE-zlib.txt"
+          if ((Get-FileHash "$new/LICENSE-zlib.txt").Hash -ne '845efc77857d485d91fb3e0b884aaa929368c717ae8186b66fe1ed2495753243') {
+            throw 'Unexpected zlib license content'
+          }
+          @'
+          MP3 Downloader Rust (experimental)
+          Extract the whole folder before opening Mp3_Downloader_Rust.exe.
+          Keep the lib directory, DLLs and Images directory next to the executable.
+          For downloads, install yt-dlp.exe, FFmpeg and Deno/Node separately on PATH.
+          Tcl/Tk 8.6.15 is bundled; its redistribution terms are in lib.
+          '@ | Set-Content -Encoding utf8 "$new/START_HERE.txt"
+          Compress-Archive -LiteralPath $new -DestinationPath 'out/portable/Mp3_Downloader_Rust_portable_win64.zip'
+          "MP3_BASELINE_EXE=$old/Mp3_Downloader.exe" >> $env:GITHUB_ENV
+          "MP3_RUST_EXE=$new/Mp3_Downloader_Rust.exe" >> $env:GITHUB_ENV
+          "MP3_BASELINE_ZIP=$oldZip" >> $env:GITHUB_ENV
+      - name: Compare packaged Windows GUI launch, memory and pixels
+        run: |
+          python rust-app/bench/compare_windows.py --python "$env:MP3_BASELINE_EXE" --rust "$env:MP3_RUST_EXE" --out out/benchmark --rounds 16
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $report = Get-Content out/benchmark/benchmark.json -Raw | ConvertFrom-Json
+          $p=$report.summary.python
+          $r=$report.summary.rust
+          @"
+          ### Windows native GUI, 16 warm launches per build
+          | Metric | Python v1.1.6 | Rust |
+          |:--|--:|--:|
+          | Launch median | $($p.launch_ms.median) ms | $($r.launch_ms.median) ms |
+          | Launch p95 | $($p.launch_ms.p95_nearest_rank) ms | $($r.launch_ms.p95_nearest_rank) ms |
+          | Private memory median | $($p.private_mib.median) MiB | $($r.private_mib.median) MiB |
+          | Working set median | $($p.working_set_mib.median) MiB | $($r.working_set_mib.median) MiB |
+          "@ >> $env:GITHUB_STEP_SUMMARY
+      - name: Exercise Windows Tk controls in the Rust host
+        run: |
+          cargo build --manifest-path rust-app/Cargo.toml --locked --release --features gui-test-hook --target-dir "$env:RUNNER_TEMP/rust-ui-test-target"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $dir = Split-Path $env:MP3_RUST_EXE
+          $exe = Join-Path $dir 'Mp3_Downloader_Rust_test.exe'
+          Copy-Item "$env:RUNNER_TEMP/rust-ui-test-target/release/mp3-downloader-rust.exe" $exe
+          $env:MP3_GUI_TEST_SCRIPT = (Resolve-Path 'rust-app/tests/ui.tcl').Path
+          $env:MP3_GUI_TEST_RESULT = Join-Path $env:RUNNER_TEMP 'rust-ui-result.txt'
+          $p = Start-Process -FilePath $exe -WorkingDirectory (Get-Location).Path -PassThru
+          try {
+            if (-not $p.WaitForExit(10000)) { throw 'Windows Tk controls test timed out' }
+            if (Test-Path $env:MP3_GUI_TEST_RESULT) { Get-Content $env:MP3_GUI_TEST_RESULT }
+            if ($p.ExitCode -ne 0 -or (Get-Content $env:MP3_GUI_TEST_RESULT -Raw).Trim() -ne 'Tk UI smoke passed') { throw "Windows Tk controls test failed: $($p.ExitCode)" }
+          } finally {
+            if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
+          }
+      - name: Convert self-generated audio through the Windows GUI
+        if: ${{ !cancelled() && env.MP3_RUST_EXE != '' }}
+        run: |
+          $tools = Join-Path $env:RUNNER_TEMP 'mp3-fixture-tools'
+          New-Item -ItemType Directory -Force $tools | Out-Null
+          $ytArchive = Join-Path $tools 'yt-dlp.zip'
+          Invoke-WebRequest 'https://github.com/yt-dlp/yt-dlp/releases/download/2026.11.23/yt-dlp_win.zip' -OutFile $ytArchive
+          if ((Get-FileHash $ytArchive).Hash -ne '824860984b96ca01de09f98f7bfd74ed7bbdce72a3340b51af8b9dc5ee037a5f') {
+            throw 'Unexpected yt-dlp archive'
+          }
+          $ytDir = Join-Path $tools 'yt-dlp'
+          Expand-Archive $ytArchive -DestinationPath $ytDir
+          $env:MP3_DOWNLOADER_YTDLP_PATH = Join-Path $ytDir 'yt-dlp.exe'
+          python -m pip install --disable-pip-version-check 'imageio-ffmpeg==0.6.0'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $ff = python -c "import imageio_ffmpeg;print(imageio_ffmpeg.get_ffmpeg_exe())"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item -LiteralPath $ff -Destination (Join-Path $tools 'ffmpeg.exe')
+          $env:PATH = "$tools;$env:PATH"
+          $env:MP3_DOWNLOADER_FFMPEG_PATH = Join-Path $tools 'ffmpeg.exe'
+          $testExe = Join-Path (Split-Path $env:MP3_RUST_EXE) 'Mp3_Downloader_Rust_test.exe'
+          python rust-app/tests/run_fixture.py $testExe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "MP3_FIXTURE_TEST_EXE=$testExe" >> $env:GITHUB_ENV
+          "MP3_DOWNLOADER_YTDLP_PATH=$env:MP3_DOWNLOADER_YTDLP_PATH" >> $env:GITHUB_ENV
+          "MP3_DOWNLOADER_FFMPEG_PATH=$env:MP3_DOWNLOADER_FFMPEG_PATH" >> $env:GITHUB_ENV
+          "$tools" >> $env:GITHUB_PATH
+      - name: Download two public-domain songs through the Windows GUI
+        continue-on-error: true # Wikimedia availability is outside the app.
+        run: python rust-app/tests/run_fixture.py "$env:MP3_FIXTURE_TEST_EXE" --public-music
+      - name: Diagnose a live YouTube song download on Windows
+        continue-on-error: true # The external service may refuse cloud traffic.
+        timeout-minutes: 3
+        run: python rust-app/tests/live_youtube.py "$env:MP3_FIXTURE_TEST_EXE"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: rust-windows-benchmark
+          path: out/benchmark/
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: rust-windows-portable
+          path: out/portable/*.zip
+          if-no-files-found: error

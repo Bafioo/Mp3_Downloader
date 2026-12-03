@@ -1,7 +1,7 @@
 # Setup Commands
 
 This guide covers the Python GUI and CLI. For the Rust app, see the
-[Rust setup guide](https://github.com/Bafioo/Mp3_Downloader/blob/Test-rust/rust-app/README.md).
+[Rust setup guide](rust-app/README.md).
 The published v1.2.0 ZIP is Windows x64 only.
 
 ## Windows

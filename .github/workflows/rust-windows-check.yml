@@ -1,0 +1,88 @@
+name: Rust Windows package check
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-windows-package-check
+  cancel-in-progress: false
+
+env:
+  ZIP_NAME: Mp3_Downloader_Test-rust_win64.zip
+
+jobs:
+  package:
+    if: github.ref == 'refs/heads/main' && github.repository == 'Bafioo/Mp3_Downloader'
+    runs-on: windows-2022
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - name: Stage tested Windows runtime and upstream yt-dlp
+        run: |
+          cargo test --locked --manifest-path rust-app/Cargo.toml
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo build --release --locked --manifest-path rust-app/Cargo.toml
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./rust-app/package_windows.ps1
+      - name: Verify the extracted package on Windows
+        run: |
+          $zip = Join-Path (Get-Location) "dist/$env:ZIP_NAME"
+          $check = Join-Path $env:RUNNER_TEMP 'Rust Release Verification'
+          Expand-Archive -LiteralPath $zip -DestinationPath $check
+          $app = Join-Path $check 'Mp3_Downloader_Rust'
+          $gui = Join-Path $app 'Mp3_Downloader_Rust.exe'
+          $yt = Join-Path $app 'yt-dlp.exe'
+          if ((& $yt --ignore-config --version) -ne '2026.11.23' -or $LASTEXITCODE -ne 0) { throw 'Packaged yt-dlp version mismatch' }
+          if (Get-ChildItem -LiteralPath $app -Recurse -File -Filter '*.zip' | Where-Object { $_.Name -ne 'base_library.zip' }) {
+            throw 'Unexpected nested user-facing ZIP'
+          }
+          $process = Start-Process -FilePath $gui -WorkingDirectory $app -PassThru
+          try {
+            for ($n = 0; $n -lt 100; $n++) {
+              Start-Sleep -Milliseconds 100
+              $process.Refresh()
+              if ($process.HasExited) { throw "Packaged GUI exited: $($process.ExitCode)" }
+              if ($process.MainWindowTitle -eq 'mp3-downloader') { break }
+            }
+            if ($process.MainWindowTitle -ne 'mp3-downloader') { throw 'Packaged GUI did not open' }
+          } finally {
+            if (-not $process.HasExited) {
+              [void]$process.CloseMainWindow()
+              if (-not $process.WaitForExit(3000)) { Stop-Process -Id $process.Id -Force }
+            }
+          }
+          "VERIFIED_APP_DIR=$app" >> $env:GITHUB_ENV
+      - name: Verify conversions use the bundled yt-dlp automatically
+        run: |
+          cargo build --release --locked --features gui-test-hook --manifest-path rust-app/Cargo.toml --target-dir "$env:RUNNER_TEMP/rust-hook"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $guiTest = Join-Path $env:VERIFIED_APP_DIR 'Rust_Gui_Test.exe'
+          Copy-Item "$env:RUNNER_TEMP/rust-hook/release/mp3-downloader-rust.exe" $guiTest
+          $tools = Join-Path $env:RUNNER_TEMP 'release-test-tools'
+          New-Item -ItemType Directory -Force $tools | Out-Null
+          python -m pip install --disable-pip-version-check 'imageio-ffmpeg==0.6.0'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $ff = python -c "import imageio_ffmpeg;print(imageio_ffmpeg.get_ffmpeg_exe())"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item -LiteralPath $ff -Destination (Join-Path $tools 'ffmpeg.exe')
+          $env:PATH = "$tools;$env:PATH"
+          $env:MP3_DOWNLOADER_FFMPEG_PATH = Join-Path $tools 'ffmpeg.exe'
+          Remove-Item Env:MP3_DOWNLOADER_YTDLP_PATH -ErrorAction SilentlyContinue
+          if (Get-Command yt-dlp.exe -ErrorAction SilentlyContinue) { throw 'Expected no yt-dlp on PATH' }
+          python rust-app/tests/run_fixture.py $guiTest
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: verified-rust-windows-zip
+          path: dist/Mp3_Downloader_Test-rust_win64.zip
+          compression-level: 0
+          if-no-files-found: error

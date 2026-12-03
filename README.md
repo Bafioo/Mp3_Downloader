@@ -14,8 +14,10 @@
 | Linux | [Run the Python desktop app](SETUP_COMMANDS.md#linux) on Debian/Ubuntu, Fedora, or Arch. |
 
 There is no prebuilt macOS or Linux download. To try the Rust desktop app on
-either system, use the [Rust build-from-source guide](https://github.com/Bafioo/Mp3_Downloader/blob/Test-rust/rust-app/README.md#macos-and-linux-from-source).
-The Python code remains on `main`.
+either system, use the [Rust build-from-source guide](rust-app/README.md#macos-and-linux-from-source).
+Both versions live on `main`: the Rust desktop app is in [`rust-app/`](rust-app/),
+and the Python desktop app and CLI are at the repository root. See the
+[benchmark results](RUST_BENCHMARKS.md) for what was measured.
 
 ## Python app features
 
@@ -251,6 +253,8 @@ the same YouTube video more than once.
 
 ```text
 .
+|-- rust-app/                   # Rust desktop app and source-build guide
+|-- RUST_BENCHMARKS.md           # Rust and Python benchmark results
 |-- mp3_download.py             # Downloader and CLI
 |-- mp3_downloader_gui.py       # Desktop GUI
 |-- Images/                    # Shared logo and platform icons

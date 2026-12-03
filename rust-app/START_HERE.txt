@@ -1,0 +1,16 @@
+MP3 Downloader / Test-rust (Windows x64)
+
+1. Estrai tutto lo ZIP in una cartella.
+2. Avvia Mp3_Downloader_Rust.exe.
+3. Per scaricare e convertire audio, servono FFmpeg e Deno oppure Node.js.
+   Se mancano, puoi installarli da PowerShell:
+     winget install --id Gyan.FFmpeg -e
+     winget install --id DenoLand.Deno -e
+   Poi riapri MP3 Downloader.
+
+yt-dlp.exe è già nella cartella. Non avviarlo a mano e non spostare i file
+o le sottocartelle dall'app (in particolare _internal, lib e Images).
+Il portatile non richiede un'installazione di Python. Build di test senza firma.
+
+Le licenze e i collegamenti al sorgente dei componenti inclusi sono in
+THIRD_PARTY_SOURCES.md. Usa l'app solo per contenuti che puoi scaricare.
