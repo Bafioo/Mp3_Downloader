@@ -71,12 +71,17 @@ Run the GUI:
 python .\mp3_downloader_gui.py
 ```
 
-Build a Windows executable:
+Build the portable Windows app and ZIP:
 
 ```powershell
-python -m pip install -r requirements-build.txt
-.\scripts\build_windows_app.ps1
+python -m pip install -r requirements.txt -r requirements-build.txt
+.\scripts\build_windows_app.ps1 -SkipToolBundle
 ```
+
+On x64, the archive is `dist/Mp3_Downloader_portable_win64.zip`. Extract
+the entire archive and run `Mp3_Downloader.exe` inside the extracted folder.
+Keep `_internal` next to it. Omit `-SkipToolBundle` to bundle FFmpeg and a
+JavaScript runtime when available on the build machine.
 
 Run the CLI:
 

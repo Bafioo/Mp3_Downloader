@@ -86,42 +86,23 @@ automatically before trying browser cookies.
 
 ## Installation
 
-### Desktop Executables
+### Windows Portable (64-bit)
 
-If you are using a desktop executable release, you do not need to clone the
-repository or install the Python dependencies manually.
+1. Download `Mp3_Downloader_portable_win64.zip` from the
+   [latest GitHub release](https://github.com/Bafioo/Mp3_Downloader/releases/latest).
+2. Choose **Extract All** and open the extracted `Mp3_Downloader` folder.
+3. Run `Mp3_Downloader.exe` inside that folder. Keep `_internal` next to it.
 
-Download the executable from the
-[latest GitHub release](https://github.com/Bafioo/Mp3_Downloader/releases/latest).
-
-1. Open the latest GitHub release linked above.
-2. Download the asset for your operating system, such as the Windows `.exe` or
-   the macOS `.app` archive.
-3. Place or extract the executable in a folder where you want to run the app.
-4. Run the executable. On macOS, if Gatekeeper blocks the app, right-click it,
-   choose **Open**, and confirm that you want to open it.
-5. Choose an output folder from the GUI.
-6. Use either:
-   - `[brani]` to type songs manually or select a text file
-   - `[link]` to paste one or more direct YouTube URLs
-
-If the release notes say that `ffmpeg` or a JavaScript runtime is not bundled,
-install them separately and make sure they are available in your system PATH:
+Python and an installer are not required. The Windows build is unsigned.
+Install FFmpeg and Deno (or Node.js 22+) if they are not already on your PATH:
 
 ```powershell
 winget install --id Gyan.FFmpeg -e
 winget install --id DenoLand.Deno -e
 ```
 
-On macOS:
-
-```shell
-brew install ffmpeg deno
-```
-
-Native Linux executable releases are planned and will be added in a future
-version. For now, Linux users should run the app with Python by following the
-installation steps below.
+On macOS or Linux, use the Python installation below. You can also build a
+macOS app from source.
 
 ### Python Installation
 
@@ -234,7 +215,7 @@ From the GUI you can:
 Install build dependencies:
 
 ```shell
-python -m pip install -r requirements-build.txt
+python -m pip install -r requirements.txt -r requirements-build.txt
 ```
 
 On Windows:
@@ -242,6 +223,10 @@ On Windows:
 ```powershell
 .\scripts\build_windows_app.ps1
 ```
+
+The Windows script creates the app folder and the portable ZIP in `dist/`.
+Use `-SkipToolBundle` to match the public release, which uses FFmpeg and a
+JavaScript runtime installed separately.
 
 On macOS:
 
@@ -378,23 +363,16 @@ the same YouTube video more than once.
 
 ```text
 .
-|-- mp3_download.py      # Main downloader script
-|-- mp3_downloader_gui.py  # Desktop GUI
-|-- Images/
-|   |-- icon.svg         # Editable logo source
-|   |-- icon.png         # README and desktop app icon
-|   `-- icon.ico         # Windows executable icon
-|-- scripts/
-|   `-- build_macos_app.sh  # macOS app build helper
-|   `-- build_windows_app.ps1  # Windows app build helper
-|-- tests/
-|   `-- test_mp3_download.py  # Unit tests
-|-- SETUP_COMMANDS.md    # Cross-platform setup commands
-|-- requirements.txt     # Python dependency list
-|-- requirements-build.txt  # Build dependency list
-|-- songs.txt.example    # Example input file
-|-- README.md
-`-- .gitignore
+|-- mp3_download.py             # Downloader and CLI
+|-- mp3_downloader_gui.py       # Desktop GUI
+|-- Images/                    # Shared logo and platform icons
+|-- scripts/                   # Windows and macOS packaging
+|-- tests/                     # Downloader and GUI tests
+|-- .github/workflows/          # Windows build checks
+|-- SETUP_COMMANDS.md           # Platform-specific setup
+|-- requirements.txt
+|-- requirements-build.txt
+`-- songs.txt.example
 ```
 
 ## Legal Notice
