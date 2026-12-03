@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="Images/icon.png" width="112" height="112" alt="MP3 Downloader logo: headphones around a download arrow">
+</p>
+
 # MP3 Downloader
 
 MP3 Downloader is a small Python tool that reads a list of songs, searches
@@ -384,7 +388,9 @@ the same YouTube video more than once.
 |-- mp3_download.py      # Main downloader script
 |-- mp3_downloader_gui.py  # Desktop GUI
 |-- Images/
-|   `-- icon.png         # GUI icon
+|   |-- icon.svg         # Editable logo source
+|   |-- icon.png         # README and desktop app icon
+|   `-- icon.ico         # Windows executable icon
 |-- scripts/
 |   `-- build_macos_app.sh  # macOS app build helper
 |   `-- build_windows_app.ps1  # Windows app build helper
