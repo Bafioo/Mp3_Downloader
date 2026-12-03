@@ -5,6 +5,14 @@
   <p>Built with <a href="https://github.com/yt-dlp/yt-dlp">yt-dlp</a> and FFmpeg.</p>
 </div>
 
+## Rust experiment
+
+This branch contains a standalone Windows GUI port in [`rust-app/`](rust-app/README.md).
+The Python source below is kept as a comparison baseline. Use the
+[Windows workflow runs](https://github.com/Bafioo/Mp3_Downloader/actions/workflows/rust-port.yml?query=branch%3Arust-port)
+for the experimental portable build and benchmark artifacts, or see the
+[measured results](RUST_BENCHMARKS.md).
+
 ## Features
 
 - Read songs from a plain-text file
