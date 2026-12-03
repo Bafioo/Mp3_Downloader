@@ -98,14 +98,17 @@ jobs:
           $exe = Join-Path $dir 'Mp3_Downloader_Rust_test.exe'
           Copy-Item "$env:RUNNER_TEMP/rust-ui-test-target/release/mp3-downloader-rust.exe" $exe
           $env:MP3_GUI_TEST_SCRIPT = (Resolve-Path 'rust-app/tests/ui.tcl').Path
+          $env:MP3_GUI_TEST_RESULT = Join-Path $env:RUNNER_TEMP 'rust-ui-result.txt'
           $p = Start-Process -FilePath $exe -WorkingDirectory (Get-Location).Path -PassThru
           try {
-            if (-not $p.WaitForExit(30000)) { throw 'Windows Tk controls test timed out' }
-            if ($p.ExitCode -ne 0) { throw "Windows Tk controls test failed: $($p.ExitCode)" }
+            if (-not $p.WaitForExit(10000)) { throw 'Windows Tk controls test timed out' }
+            if (Test-Path $env:MP3_GUI_TEST_RESULT) { Get-Content $env:MP3_GUI_TEST_RESULT }
+            if ($p.ExitCode -ne 0 -or (Get-Content $env:MP3_GUI_TEST_RESULT -Raw).Trim() -ne 'Tk UI smoke passed') { throw "Windows Tk controls test failed: $($p.ExitCode)" }
           } finally {
             if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
           }
       - name: Convert self-generated audio through the Windows GUI
+        if: ${{ !cancelled() && env.MP3_RUST_EXE != '' }}
         run: |
           $tools = Join-Path $env:RUNNER_TEMP 'mp3-fixture-tools'
           New-Item -ItemType Directory -Force $tools | Out-Null

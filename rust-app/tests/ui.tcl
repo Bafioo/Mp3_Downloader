@@ -2,6 +2,15 @@
 # stub. Run from the repository root with a Tcl 8.6 interpreter and Tk,
 # or set MP3_GUI_TEST_SCRIPT to this script's absolute path and launch the
 # Rust executable built with --features gui-test-hook.
+proc ui_test_report {message} {
+    if {[info exists ::env(MP3_GUI_TEST_RESULT)]} {
+        set fp [open $::env(MP3_GUI_TEST_RESULT) w]
+        puts $fp $message
+        close $fp
+    } else {
+        catch {puts $message}
+    }
+}
 if {[catch {
     package require Tk
     wm withdraw .
@@ -13,7 +22,7 @@ if {[catch {
     proc check {condition description} {
         if {![uplevel 1 [list expr $condition]]} { error $description }
     }
-    proc bgerror {message} { puts stderr $::errorInfo; exit 1 }
+    proc bgerror {message} { ui_test_report $::errorInfo; exit 1 }
     proc rust_start {mode manual file output archive} {
         if {[string trim $manual] eq ""} { error "niente brani." }
         set ::received [list $mode $manual $file $output $archive]
@@ -82,9 +91,9 @@ if {[catch {
     check {[$form.actions.download cget -state] eq "normal"} "invalid input doesn't disable start"
     check {[string match "*niente brani.*" [$log get 400.0 400.end]]} "invalid input visible"
 
-    puts "Tk UI smoke passed"
+    ui_test_report "Tk UI smoke passed"
     destroy .
 } message]} {
-    puts stderr $::errorInfo
+    ui_test_report $::errorInfo
     exit 1
 }

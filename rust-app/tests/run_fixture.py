@@ -27,12 +27,17 @@ def main():
                         str(root / "tone.m4a")], check=True)
         with http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Handler, directory=root)) as server:
             threading.Thread(target=server.serve_forever, daemon=True).start()
-            env = dict(os.environ, MP3_GUI_TEST_SCRIPT=str(Path(__file__).with_name("gui_fixture.tcl").resolve()),
+            report = root / "gui-report.txt"
+            env = dict(os.environ, MP3_GUI_TEST_RESULT=str(report), MP3_GUI_TEST_SCRIPT=str(Path(__file__).with_name("gui_fixture.tcl").resolve()),
                        MP3_GUI_FIXTURE_URL=f"http://127.0.0.1:{server.server_port}/tone.m4a",
                        MP3_GUI_FIXTURE_DIR=str(root / "output"),
                        NO_PROXY="127.0.0.1,localhost", no_proxy="127.0.0.1,localhost")
             try:
-                subprocess.run([args.executable], env=env, cwd=root, check=True, timeout=30)
+                try:
+                    subprocess.run([args.executable], env=env, cwd=root, check=True, timeout=30)
+                finally:
+                    if report.is_file():
+                        print(report.read_text(encoding="utf-8").strip(), flush=True)
                 outputs = list((root / "output").glob("*.mp3"))
                 assert len(outputs) == 1
                 subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-xerror", "-f", "mp3",

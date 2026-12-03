@@ -210,6 +210,19 @@ def ink_button(image, min_x=12, max_x=65):
 def click(hwnd, x,y):
     p = W.POINT(x,y)
     u.ClientToScreen(hwnd,byref(p))
+    # Native Tk buttons check the real cursor location for enter/release.
+    # A pure PostMessage click is only a fallback on noninteractive desktops.
+    set_cursor = use(u, "SetCursorPos", [W.INT, W.INT])
+    mouse_event = use(u, "mouse_event", [W.DWORD, W.DWORD, W.DWORD, W.DWORD, c_size_t], None)
+    if set_cursor(p.x,p.y):
+        sleep(.05)
+        mouse_event(0x0002,0,0,0,0)
+        sleep(.03)
+        mouse_event(0x0004,0,0,0,0)
+        sleep(.15)
+        set_cursor(0,0)
+        sleep(.10)
+        return
     candidates = []
     @CB
     def callback(child, unused):

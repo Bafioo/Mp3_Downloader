@@ -463,6 +463,11 @@ fn run() -> Result<(), String> {
 
 fn main() {
     if let Err(message) = run() {
+        #[cfg(feature = "gui-test-hook")]
+        if let Some(report) = std::env::var_os("MP3_GUI_TEST_RESULT") {
+            let _ = std::fs::write(report, message);
+            std::process::exit(1);
+        }
         os::report(&message);
         std::process::exit(1);
     }

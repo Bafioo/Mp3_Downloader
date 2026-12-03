@@ -29,6 +29,7 @@ fn entry(out: &mut Vec<u8>, kind: u16, name: u16, data: &[u8], flags: u16) {
 
 fn main() {
     println!("cargo:rerun-if-changed=../Images/icon.ico");
+    println!("cargo:rerun-if-changed=windows.manifest");
     if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows")
         || env::var("CARGO_CFG_TARGET_ENV").as_deref() != Ok("msvc")
     {
@@ -52,7 +53,9 @@ fn main() {
         entry(&mut res, 3, id, &file[offset..offset + length], 0x1030); // RT_ICON
     }
     entry(&mut res, 14, 1, &group, 0x1030); // RT_GROUP_ICON
+    entry(&mut res, 24, 1, include_bytes!("windows.manifest"), 0x1030); // RT_MANIFEST
     let path = PathBuf::from(env::var_os("OUT_DIR").unwrap()).join("mp3-icon.res");
     fs::write(&path, res).expect("write resources");
+    println!("cargo:rustc-link-arg-bins=/MANIFEST:NO"); // Resource 24 already supplies it.
     println!("cargo:rustc-link-arg-bins={}", path.display());
 }
