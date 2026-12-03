@@ -1,0 +1,346 @@
+{
+  "environment": {
+    "windows": "Windows-2022Server-10.0.20348-SP0",
+    "machine": "AMD64",
+    "cpu": "AMD64 Family 25 Model 17 Stepping 1, AuthenticAMD",
+    "logical_processors": 4
+  },
+  "method": {
+    "baseline": "public v1.1.6 extracted Windows portable",
+    "startup": "CreateProcess through responsive visible Tk HWND; warmed filesystem cache",
+    "idle_sample": "750 ms after responsive visible window",
+    "order": "AB/BA alternating by round, one discarded warmup per implementation",
+    "cold_start_measured": false,
+    "live_network_measured": false,
+    "p95": "nearest rank"
+  },
+  "samples": {
+    "python": [
+      {
+        "round": 1,
+        "launch_ms": 228.1298,
+        "private_mib": 27.50390625,
+        "working_set_mib": 45.78125
+      },
+      {
+        "round": 2,
+        "launch_ms": 233.5009,
+        "private_mib": 27.140625,
+        "working_set_mib": 45.609375
+      },
+      {
+        "round": 3,
+        "launch_ms": 234.7353,
+        "private_mib": 27.203125,
+        "working_set_mib": 45.71875
+      },
+      {
+        "round": 4,
+        "launch_ms": 228.7505,
+        "private_mib": 27.46484375,
+        "working_set_mib": 45.83203125
+      },
+      {
+        "round": 5,
+        "launch_ms": 227.7525,
+        "private_mib": 27.46484375,
+        "working_set_mib": 45.7421875
+      },
+      {
+        "round": 6,
+        "launch_ms": 230.5384,
+        "private_mib": 27.01171875,
+        "working_set_mib": 45.51953125
+      },
+      {
+        "round": 7,
+        "launch_ms": 229.4775,
+        "private_mib": 26.94140625,
+        "working_set_mib": 45.35546875
+      },
+      {
+        "round": 8,
+        "launch_ms": 230.0799,
+        "private_mib": 27.25390625,
+        "working_set_mib": 45.6875
+      },
+      {
+        "round": 9,
+        "launch_ms": 228.3829,
+        "private_mib": 27.328125,
+        "working_set_mib": 45.6328125
+      },
+      {
+        "round": 10,
+        "launch_ms": 228.4403,
+        "private_mib": 27.11328125,
+        "working_set_mib": 45.50390625
+      },
+      {
+        "round": 11,
+        "launch_ms": 228.5319,
+        "private_mib": 27.3125,
+        "working_set_mib": 45.609375
+      },
+      {
+        "round": 12,
+        "launch_ms": 227.7955,
+        "private_mib": 27.43359375,
+        "working_set_mib": 45.71484375
+      },
+      {
+        "round": 13,
+        "launch_ms": 226.5544,
+        "private_mib": 27.30078125,
+        "working_set_mib": 45.67578125
+      },
+      {
+        "round": 14,
+        "launch_ms": 229.2733,
+        "private_mib": 27.14453125,
+        "working_set_mib": 45.5859375
+      },
+      {
+        "round": 15,
+        "launch_ms": 226.7391,
+        "private_mib": 27.0,
+        "working_set_mib": 45.296875
+      },
+      {
+        "round": 16,
+        "launch_ms": 230.2868,
+        "private_mib": 27.2421875,
+        "working_set_mib": 45.65625
+      }
+    ],
+    "rust": [
+      {
+        "round": 1,
+        "launch_ms": 60.1804,
+        "private_mib": 5.58203125,
+        "working_set_mib": 18.48828125
+      },
+      {
+        "round": 2,
+        "launch_ms": 60.7207,
+        "private_mib": 5.62890625,
+        "working_set_mib": 18.46875
+      },
+      {
+        "round": 3,
+        "launch_ms": 59.7199,
+        "private_mib": 5.61328125,
+        "working_set_mib": 18.46875
+      },
+      {
+        "round": 4,
+        "launch_ms": 62.6796,
+        "private_mib": 5.625,
+        "working_set_mib": 18.48046875
+      },
+      {
+        "round": 5,
+        "launch_ms": 66.08,
+        "private_mib": 5.62109375,
+        "working_set_mib": 18.47265625
+      },
+      {
+        "round": 6,
+        "launch_ms": 63.5171,
+        "private_mib": 5.6171875,
+        "working_set_mib": 18.4765625
+      },
+      {
+        "round": 7,
+        "launch_ms": 60.3302,
+        "private_mib": 5.56640625,
+        "working_set_mib": 18.46875
+      },
+      {
+        "round": 8,
+        "launch_ms": 61.8276,
+        "private_mib": 5.5703125,
+        "working_set_mib": 18.484375
+      },
+      {
+        "round": 9,
+        "launch_ms": 61.1835,
+        "private_mib": 5.58203125,
+        "working_set_mib": 18.5
+      },
+      {
+        "round": 10,
+        "launch_ms": 61.1654,
+        "private_mib": 5.609375,
+        "working_set_mib": 18.46875
+      },
+      {
+        "round": 11,
+        "launch_ms": 61.2975,
+        "private_mib": 5.6171875,
+        "working_set_mib": 18.4765625
+      },
+      {
+        "round": 12,
+        "launch_ms": 60.1111,
+        "private_mib": 5.62109375,
+        "working_set_mib": 18.4765625
+      },
+      {
+        "round": 13,
+        "launch_ms": 58.7722,
+        "private_mib": 5.578125,
+        "working_set_mib": 18.48828125
+      },
+      {
+        "round": 14,
+        "launch_ms": 60.6605,
+        "private_mib": 5.609375,
+        "working_set_mib": 18.4765625
+      },
+      {
+        "round": 15,
+        "launch_ms": 61.3464,
+        "private_mib": 5.58203125,
+        "working_set_mib": 18.48828125
+      },
+      {
+        "round": 16,
+        "launch_ms": 61.0672,
+        "private_mib": 5.58203125,
+        "working_set_mib": 18.50390625
+      }
+    ]
+  },
+  "gui": {
+    "python": {
+      "default_songs": {
+        "width": 760,
+        "height": 700,
+        "capture": "PrintWindow/full-content"
+      },
+      "default_links": {
+        "width": 760,
+        "height": 700,
+        "capture": "PrintWindow/full-content"
+      },
+      "narrow_links": {
+        "width": 420,
+        "height": 430,
+        "capture": "PrintWindow/full-content"
+      },
+      "narrow_songs": {
+        "width": 420,
+        "height": 430,
+        "capture": "PrintWindow/full-content"
+      },
+      "resized_client_size": [
+        420,
+        430
+      ]
+    },
+    "rust": {
+      "default_songs": {
+        "width": 760,
+        "height": 700,
+        "capture": "PrintWindow/full-content"
+      },
+      "default_links": {
+        "width": 760,
+        "height": 700,
+        "capture": "PrintWindow/full-content"
+      },
+      "narrow_links": {
+        "width": 420,
+        "height": 430,
+        "capture": "PrintWindow/full-content"
+      },
+      "narrow_songs": {
+        "width": 420,
+        "height": 430,
+        "capture": "PrintWindow/full-content"
+      },
+      "resized_client_size": [
+        420,
+        430
+      ]
+    },
+    "comparison": {
+      "default_links": {
+        "dimensions_match": true,
+        "nonidentical_pixel_pct": 0.0,
+        "delta_over_20_pixel_pct": 0.0,
+        "mean_channel_delta_0_to_255": 0.0
+      },
+      "default_songs": {
+        "dimensions_match": true,
+        "nonidentical_pixel_pct": 0.0,
+        "delta_over_20_pixel_pct": 0.0,
+        "mean_channel_delta_0_to_255": 0.0
+      },
+      "narrow_links": {
+        "dimensions_match": true,
+        "nonidentical_pixel_pct": 0.0,
+        "delta_over_20_pixel_pct": 0.0,
+        "mean_channel_delta_0_to_255": 0.0
+      },
+      "narrow_songs": {
+        "dimensions_match": true,
+        "nonidentical_pixel_pct": 0.0,
+        "delta_over_20_pixel_pct": 0.0,
+        "mean_channel_delta_0_to_255": 0.0
+      }
+    }
+  },
+  "pkg_bytes": {
+    "python": 48491634,
+    "rust": 8661723
+  },
+  "summary": {
+    "python": {
+      "launch_ms": {
+        "median": 228.641,
+        "p95_nearest_rank": 234.735,
+        "min": 226.554,
+        "max": 234.735
+      },
+      "private_mib": {
+        "median": 27.248,
+        "p95_nearest_rank": 27.504,
+        "min": 26.941,
+        "max": 27.504
+      },
+      "working_set_mib": {
+        "median": 45.645,
+        "p95_nearest_rank": 45.832,
+        "min": 45.297,
+        "max": 45.832
+      }
+    },
+    "rust": {
+      "launch_ms": {
+        "median": 61.116,
+        "p95_nearest_rank": 66.08,
+        "min": 58.772,
+        "max": 66.08
+      },
+      "private_mib": {
+        "median": 5.609,
+        "p95_nearest_rank": 5.629,
+        "min": 5.566,
+        "max": 5.629
+      },
+      "working_set_mib": {
+        "median": 18.477,
+        "p95_nearest_rank": 18.504,
+        "min": 18.469,
+        "max": 18.504
+      }
+    },
+    "rust_reduction_pct": {
+      "launch_ms": 73.27,
+      "private_mib": 79.42,
+      "working_set_mib": 59.52
+    }
+  }
+}

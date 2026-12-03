@@ -1,0 +1,31 @@
+{
+  "iterations_each": 8,
+  "method": "Linux/X11, Python source vs Rust release, offline song lookup followed by real HTTP/MP3, excludes GUI launch",
+  "yt_dlp": "2026.11.23",
+  "median_ms": {
+    "python": 1280.0,
+    "rust": 1859.0
+  },
+  "samples_ms": {
+    "python": [
+      1399,
+      1382,
+      1271,
+      1250,
+      1289,
+      1263,
+      1237,
+      1311
+    ],
+    "rust": [
+      2005,
+      1910,
+      1709,
+      1808,
+      1810,
+      1909,
+      1907,
+      1811
+    ]
+  }
+}

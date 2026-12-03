@@ -1,0 +1,128 @@
+name: Test-rust Windows prerelease
+
+on:
+  push:
+    branches: [Test-rust]
+    paths:
+      - 'rust-app/**'
+      - 'Images/icon.*'
+      - '.github/workflows/test-rust-release.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-rust-prerelease
+  cancel-in-progress: false
+
+env:
+  RELEASE_TAG: v0.1.0-test-rust
+  ZIP_NAME: Mp3_Downloader_Test-rust_win64.zip
+
+jobs:
+  package:
+    if: github.ref == 'refs/heads/Test-rust' && github.repository == 'Bafioo/Mp3_Downloader'
+    runs-on: windows-2022
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - name: Stage tested Windows runtime and upstream yt-dlp
+        run: |
+          cargo test --locked --manifest-path rust-app/Cargo.toml
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo build --release --locked --manifest-path rust-app/Cargo.toml
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./rust-app/package_windows.ps1
+      - name: Verify the extracted package on Windows
+        run: |
+          $zip = Join-Path (Get-Location) "dist/$env:ZIP_NAME"
+          $check = Join-Path $env:RUNNER_TEMP 'Rust Release Verification'
+          Expand-Archive -LiteralPath $zip -DestinationPath $check
+          $app = Join-Path $check 'Mp3_Downloader_Rust'
+          $gui = Join-Path $app 'Mp3_Downloader_Rust.exe'
+          $yt = Join-Path $app 'yt-dlp.exe'
+          if ((& $yt --ignore-config --version) -ne '2026.11.23' -or $LASTEXITCODE -ne 0) { throw 'Packaged yt-dlp version mismatch' }
+          if (Get-ChildItem -LiteralPath $app -Recurse -File -Filter '*.zip' | Where-Object { $_.Name -ne 'base_library.zip' }) {
+            throw 'Unexpected nested user-facing ZIP'
+          }
+          $process = Start-Process -FilePath $gui -WorkingDirectory $app -PassThru
+          try {
+            for ($n = 0; $n -lt 100; $n++) {
+              Start-Sleep -Milliseconds 100
+              $process.Refresh()
+              if ($process.HasExited) { throw "Packaged GUI exited: $($process.ExitCode)" }
+              if ($process.MainWindowTitle -eq 'mp3-downloader') { break }
+            }
+            if ($process.MainWindowTitle -ne 'mp3-downloader') { throw 'Packaged GUI did not open' }
+          } finally {
+            if (-not $process.HasExited) {
+              [void]$process.CloseMainWindow()
+              if (-not $process.WaitForExit(3000)) { Stop-Process -Id $process.Id -Force }
+            }
+          }
+          "VERIFIED_APP_DIR=$app" >> $env:GITHUB_ENV
+      - name: Verify conversions use the bundled yt-dlp automatically
+        run: |
+          cargo build --release --locked --features gui-test-hook --manifest-path rust-app/Cargo.toml --target-dir "$env:RUNNER_TEMP/rust-hook"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $guiTest = Join-Path $env:VERIFIED_APP_DIR 'Rust_Gui_Test.exe'
+          Copy-Item "$env:RUNNER_TEMP/rust-hook/release/mp3-downloader-rust.exe" $guiTest
+          $tools = Join-Path $env:RUNNER_TEMP 'release-test-tools'
+          New-Item -ItemType Directory -Force $tools | Out-Null
+          python -m pip install --disable-pip-version-check 'imageio-ffmpeg==0.6.0'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $ff = python -c "import imageio_ffmpeg;print(imageio_ffmpeg.get_ffmpeg_exe())"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item -LiteralPath $ff -Destination (Join-Path $tools 'ffmpeg.exe')
+          $env:PATH = "$tools;$env:PATH"
+          $env:MP3_DOWNLOADER_FFMPEG_PATH = Join-Path $tools 'ffmpeg.exe'
+          Remove-Item Env:MP3_DOWNLOADER_YTDLP_PATH -ErrorAction SilentlyContinue
+          if (Get-Command yt-dlp.exe -ErrorAction SilentlyContinue) { throw 'Expected no yt-dlp on PATH' }
+          python rust-app/tests/run_fixture.py $guiTest
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: verified-test-rust-zip
+          path: dist/Mp3_Downloader_Test-rust_win64.zip
+          compression-level: 0
+          if-no-files-found: error
+
+  publish:
+    needs: package
+    if: github.ref == 'refs/heads/Test-rust' && github.repository == 'Bafioo/Mp3_Downloader'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: verified-test-rust-zip
+          path: dist
+      - name: Publish one ZIP to the Test-rust prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            echo "Release already exists; refusing to overwrite $RELEASE_TAG" >&2
+            exit 1
+          fi
+          unzip -tq "dist/$ZIP_NAME"
+          cat > /tmp/test-rust-notes.md <<'END'
+          Build sperimentale Windows x64 del branch `Test-rust`. La release Python continua a essere quella stabile.
+
+          Scarica **Mp3_Downloader_Test-rust_win64.zip** sotto Assets. Estrai una volta sola e apri `Mp3_Downloader_Rust.exe`. Tieni intatta la cartella estratta. `yt-dlp.exe` 2026.11.23 è già incluso e viene trovato automaticamente; non devi scaricarlo a parte. Restano necessari FFmpeg e Deno o Node.js (vedi START_HERE.txt). L'app è senza firma.
+
+          Il download e la conversione sono stati verificati con un test locale su Windows, compresi i duplicati. YouTube può comunque chiedere una verifica che il test locale non copre.
+
+          **Componenti di terze parti:** yt-dlp è il binario Windows ufficiale, non modificato, distribuito come programma separato. I crediti, le licenze e i collegamenti al codice sorgente e alle istruzioni di compilazione sono riportati in `THIRD_PARTY_SOURCES.md` nello ZIP e [nel branch Test-rust](https://github.com/Bafioo/Mp3_Downloader/blob/Test-rust/rust-app/THIRD_PARTY_SOURCES.md).
+          END
+          gh release create "$RELEASE_TAG" "dist/$ZIP_NAME" --target "$GITHUB_SHA" --prerelease --latest=false --title "Test-rust (Windows x64)" --notes-file /tmp/test-rust-notes.md

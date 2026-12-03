@@ -5,6 +5,16 @@
   <p>Built with <a href="https://github.com/yt-dlp/yt-dlp">yt-dlp</a> and FFmpeg.</p>
 </div>
 
+## Test-rust for Windows
+
+This branch contains the standalone Windows Rust port. Download the single
+`Mp3_Downloader_Test-rust_win64.zip` asset from the
+[**Test-rust prerelease**](https://github.com/Bafioo/Mp3_Downloader/releases/tag/v0.1.0-test-rust).
+Extract it once and launch `Mp3_Downloader_Rust.exe`. The app includes yt-dlp
+and does not require installing Python. FFmpeg and Deno or Node.js are still
+required for downloads. See [Rust documentation](rust-app/README.md) and
+[benchmark results](RUST_BENCHMARKS.md). The Python release remains stable.
+
 ## Features
 
 - Read songs from a plain-text file

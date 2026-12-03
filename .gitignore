@@ -36,3 +36,6 @@ dist/
 Thumbs.db
 desktop.ini
 DESIGN.md
+
+# Rust experiment
+/rust-app/target/
