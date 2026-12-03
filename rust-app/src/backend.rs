@@ -773,11 +773,16 @@ pub fn run(job: Job, cancelled: Arc<AtomicBool>, log: Log<'_>) {
         let tools = Tools::locate()?;
         fs::create_dir_all(&job.output).map_err(|e| format!("{}: {e}", job.output.display()))?;
         let mut impersonate = true;
+        let mut completed = HashSet::new();
         for query in &job.queries {
             if cancelled.load(Ordering::Relaxed) {
                 break;
             }
             log(WHITE, format!("[+] {query}"));
+            if job.archive && completed.contains(query) {
+                log(WHITE, format!("[=] gia scaricato: {query}"));
+                continue;
+            }
             let mut attempt = |allow: bool| -> Result<DownloadOutcome, String> {
                 let try_candidates = |log: Log<'_>| -> Result<DownloadOutcome, String> {
                     let urls = search(&tools, query, allow, &cancelled)?;
@@ -822,9 +827,15 @@ pub fn run(job: Job, cancelled: Arc<AtomicBool>, log: Log<'_>) {
                 break;
             }
             match result {
-                Ok(DownloadOutcome::Converted(title)) => log(GREEN, format!("[ok] {title}")),
+                Ok(DownloadOutcome::Converted(title)) => {
+                    if job.archive {
+                        completed.insert(query.clone());
+                    }
+                    log(GREEN, format!("[ok] {title}"));
+                }
                 Ok(DownloadOutcome::AlreadyArchived) => {
-                    log(WHITE, format!("[=] gia scaricato: {query}"))
+                    completed.insert(query.clone());
+                    log(WHITE, format!("[=] gia scaricato: {query}"));
                 }
                 Err(error) => {
                     let (category, detail) = classify(&error);

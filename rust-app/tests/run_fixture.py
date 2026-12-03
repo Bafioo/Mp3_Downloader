@@ -42,12 +42,13 @@ def main():
             )
             env = dict(os.environ, MP3_GUI_TEST_RESULT=str(report), MP3_GUI_TEST_SCRIPT=str(Path(__file__).with_name("gui_fixture.tcl").resolve()),
                        MP3_GUI_FIXTURE_URL=urls[0], MP3_GUI_EXTRA_URL=urls[1],
+                       MP3_GUI_FIXTURE_TIMEOUT_MS="55000" if args.public_music else "20000",
                        MP3_GUI_INVALID_URL=f"http://127.0.0.1:{server.server_port}/missing.ogg",
                        MP3_GUI_FIXTURE_DIR=str(root / "output"),
                        NO_PROXY="127.0.0.1,localhost", no_proxy="127.0.0.1,localhost")
             try:
                 try:
-                    subprocess.run([args.executable], env=env, cwd=root, check=True, timeout=30)
+                    subprocess.run([args.executable], env=env, cwd=root, check=True, timeout=62 if args.public_music else 30)
                 finally:
                     if report.is_file():
                         print(report.read_text(encoding="utf-8").strip(), flush=True)
@@ -58,6 +59,11 @@ def main():
                                     "-i", str(output), "-f", "null", "-"], check=True)
                 archive = (root / "output" / "downloaded.txt").read_text(encoding="utf-8").splitlines()
                 assert len(archive) == len(set(archive)) == 2, archive
+                if not args.public_music:
+                    subprocess.run([args.executable], env=dict(env, MP3_GUI_ARCHIVE_ONLY="1"),
+                                   cwd=root, check=True, timeout=30)
+                    print(report.read_text(encoding="utf-8").strip(), flush=True)
+                    assert (root / "output" / "downloaded.txt").read_text(encoding="utf-8").splitlines() == archive
                 source = "two Wikimedia songs" if args.public_music else "Ogg and M4A fixtures"
                 print(f"GUI passed: {source} converted to MP3; one missing URL reported, duplicate skipped")
             finally:

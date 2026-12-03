@@ -137,6 +137,10 @@ jobs:
       - name: Download two public-domain songs through the Windows GUI
         continue-on-error: true # Wikimedia availability is outside the app.
         run: python rust-app/tests/run_fixture.py "$env:MP3_FIXTURE_TEST_EXE" --public-music
+      - name: Diagnose a live YouTube song download on Windows
+        continue-on-error: true # The external service may refuse cloud traffic.
+        timeout-minutes: 3
+        run: python rust-app/tests/live_youtube.py "$env:MP3_FIXTURE_TEST_EXE"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
