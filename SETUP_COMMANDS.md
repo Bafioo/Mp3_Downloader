@@ -1,13 +1,12 @@
 # Setup Commands
 
-This file contains the commands needed to prepare MP3 Downloader on Windows,
-macOS, and Linux.
-
-Run the commands from the project folder after cloning the repository.
+This guide covers the Python GUI and CLI. For the Rust app, see the
+[Rust setup guide](https://github.com/Bafioo/Mp3_Downloader/blob/Test-rust/rust-app/README.md).
+The published v1.2.0 ZIP is Windows x64 only.
 
 ## Windows
 
-Open PowerShell.
+Open PowerShell in a clone of the repository.
 
 Install Python, Git, ffmpeg, and Deno:
 
@@ -92,202 +91,145 @@ python .\mp3_download.py
 
 ## macOS
 
-Open Terminal.
-
-Install Homebrew if it is not installed:
-
-```bash
-/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
-```
-
-Install Python, Git, ffmpeg, and Deno:
+Use Terminal on the Mac that will run the app. If you don't have Homebrew,
+follow the [Homebrew installation instructions](https://brew.sh/) first and
+complete its step to add `brew` to your shell PATH.
 
 ```bash
-brew install python git ffmpeg deno
-```
-
-Create and activate a virtual environment:
-
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-```
-
-Install Python dependencies:
-
-```bash
-python -m pip install --upgrade pip
-python -m pip install --upgrade -r requirements.txt
-```
-
-`requirements.txt` installs `yt-dlp[default]`, including the matching
-`yt-dlp-ejs` package. To update it directly:
-
-```bash
-python -m pip install --upgrade "yt-dlp[default]"
-```
-
-Verify the installation:
-
-```bash
-python -m yt_dlp --version
-python -c "import yt_dlp_ejs; print('yt-dlp-ejs ok')"
-python -c "import tkinter; print('tkinter ok')"
-ffmpeg -version
-deno --version
-python -m py_compile mp3_download.py mp3_downloader_gui.py
-python -c "from mp3_download import check_dependencies; print(check_dependencies())"
-```
-
-If Tkinter is missing when using Homebrew Python, install the Tkinter package
-that matches your Python minor version or install Python from python.org:
-
-```bash
-python3 --version
-brew install python-tk@3.14
-```
-
-For example, Homebrew Python 3.14 needs `python-tk@3.14`, Python 3.13 needs
-`python-tk@3.13`, and so on. After installing the matching package, recreate the
-virtual environment so it uses the fixed interpreter:
-
-```bash
-deactivate 2>/dev/null || true
-rm -rf .venv
-python3 -m venv .venv
+brew install python@3.14 python-tk@3.14 git ffmpeg deno
+git clone https://github.com/Bafioo/Mp3_Downloader.git
+cd Mp3_Downloader
+"$(brew --prefix python@3.14)/bin/python3.14" -m venv .venv
 source .venv/bin/activate
 python -m pip install --upgrade pip
-python -m pip install --upgrade -r requirements.txt
-python -c "import tkinter; print('tkinter ok')"
+python -m pip install -r requirements.txt
 ```
 
-Run the GUI:
+Python and its Tkinter package must have the same minor version. You can use
+a current [python.org macOS installer](https://www.python.org/downloads/macos/)
+instead; use that installer's `python3` to create the virtual environment,
+and keep FFmpeg and Deno installed separately. If `.venv` was already created
+with a different interpreter, rename the old `.venv` before creating a new one.
 
-```bash
-python mp3_downloader_gui.py
-```
+Follow [Verify and run](#verify-and-run) before packaging.
 
-Build a macOS `.app` bundle:
+### Optional: build a local macOS app
+
+From the repository root, with the working virtual environment active and on
+the architecture you plan to run (Apple Silicon or Intel):
 
 ```bash
 python -m pip install -r requirements-build.txt
-./scripts/build_macos_app.sh
+PYTHON="$VIRTUAL_ENV/bin/python" ./scripts/build_macos_app.sh
+open "dist/MP3 Downloader.app"
 ```
 
-The build output is written to `dist/MP3 Downloader.app`. Build the app on the
-same CPU architecture you plan to release, for example Apple Silicon on Apple
-Silicon or Intel on Intel. If ffmpeg, ffprobe, and a JavaScript runtime are
-available and readable during the build, the script includes them in the app
-bundle; otherwise users must install missing binaries separately.
-
-Create a zip archive for a GitHub release:
+The script creates a local Python-based `.app`, not the Rust port. It tries
+to bundle FFmpeg, FFprobe, and an available JavaScript runtime. A local build
+is not a Developer ID-signed or notarized public distribution. For sharing,
+follow [Apple's distribution guidance](https://developer.apple.com/macos/distribution/)
+and test on the target architecture. An optional ZIP of the local bundle:
 
 ```bash
-cd dist
-ditto -c -k --sequesterRsrc --keepParent "MP3 Downloader.app" "MP3 Downloader-macOS.zip"
-```
-
-Run the CLI:
-
-```bash
-python mp3_download.py --dry-run
-python mp3_download.py
+ditto -c -k --sequesterRsrc --keepParent \
+  "dist/MP3 Downloader.app" "dist/MP3 Downloader-macOS.zip"
 ```
 
 ## Linux
+
+Choose one system package command. Run the GUI from a graphical desktop
+session; a headless terminal or an SSH session without a display can use
+the CLI instead.
 
 ### Debian / Ubuntu
 
 ```bash
 sudo apt update
-sudo apt install -y python3 python3-pip python3-venv python3-tk ffmpeg git curl
-curl -fsSL https://deno.land/install.sh | sh
-export PATH="$HOME/.deno/bin:$PATH"
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install --upgrade pip
-python -m pip install --upgrade -r requirements.txt
-python -m yt_dlp --version
-python -c "import yt_dlp_ejs; print('yt-dlp-ejs ok')"
-python -c "import tkinter; print('tkinter ok')"
-ffmpeg -version
-deno --version
-python -m py_compile mp3_download.py mp3_downloader_gui.py
-python -c "from mp3_download import check_dependencies; print(check_dependencies())"
+sudo apt install python3 python3-pip python3-venv python3-tk ffmpeg git curl unzip
 ```
 
 ### Fedora
 
 ```bash
-sudo dnf install -y python3 python3-pip python3-tkinter ffmpeg git curl
-curl -fsSL https://deno.land/install.sh | sh
-export PATH="$HOME/.deno/bin:$PATH"
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install --upgrade pip
-python -m pip install --upgrade -r requirements.txt
-python -m yt_dlp --version
-python -c "import yt_dlp_ejs; print('yt-dlp-ejs ok')"
-python -c "import tkinter; print('tkinter ok')"
-ffmpeg -version
-deno --version
-python -m py_compile mp3_download.py mp3_downloader_gui.py
-python -c "from mp3_download import check_dependencies; print(check_dependencies())"
+sudo dnf install python3 python3-pip python3-tkinter ffmpeg-free git curl unzip
 ```
 
-If Fedora cannot find `ffmpeg`, enable RPM Fusion for your Fedora version and
-then install `ffmpeg` again.
+If your FFmpeg build lacks an MP3 encoder, install a build that includes
+`libmp3lame` (see [RPM Fusion's multimedia guide](https://rpmfusion.org/Howto/Multimedia)).
+Check with `ffmpeg -hide_banner -encoders | grep libmp3lame`.
 
 ### Arch Linux
 
 ```bash
 sudo pacman -Syu --needed python python-pip tk ffmpeg git deno
-python -m venv .venv
-source .venv/bin/activate
-python -m pip install --upgrade pip
-python -m pip install --upgrade -r requirements.txt
-python -m yt_dlp --version
-python -c "import yt_dlp_ejs; print('yt-dlp-ejs ok')"
-python -c "import tkinter; print('tkinter ok')"
-ffmpeg -version
-deno --version
-python -m py_compile mp3_download.py mp3_downloader_gui.py
-python -c "from mp3_download import check_dependencies; print(check_dependencies())"
 ```
 
-## yt-dlp Notes
+### Install the Python app
 
-`yt-dlp` is the Python library and command-line engine used to search YouTube
-and download audio streams. This project installs it with the `default` extra
-so `yt-dlp-ejs` stays aligned with the installed `yt-dlp` release:
+If you don't already have a compatible JavaScript runtime, use the
+[official Deno installation instructions](https://docs.deno.com/runtime/getting_started/installation/).
+Deno 2.3+ is recommended; an existing Node.js 22+ is also supported.
+If you used Deno's default shell installer and your shell hasn't picked up
+its PATH yet, run `export PATH="$HOME/.deno/bin:$PATH"`.
 
 ```bash
+git clone https://github.com/Bafioo/Mp3_Downloader.git
+cd Mp3_Downloader
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
 ```
 
-To update `yt-dlp` and EJS later:
+If an installed distribution Python is older than 3.10, use a supported
+Python interpreter instead. Install dependencies inside the virtual
+environment, not with system-wide `sudo pip`.
+
+## Verify and run
+
+These commands work on macOS and Linux from the repository root, with your
+virtual environment active. Use `node --version` instead of `deno --version`
+if you chose Node.js.
 
 ```bash
-python -m pip install --upgrade "yt-dlp[default]"
-```
-
-To check the installed version:
-
-```bash
+python --version
 python -m yt_dlp --version
+ffmpeg -version
+deno --version
+python -m tkinter
 ```
 
-Run the GUI:
+`python -m tkinter` should open a small test window. Close it and run:
 
 ```bash
 python mp3_downloader_gui.py
 ```
 
-Run the CLI:
+In the GUI, choose an output folder. Use **[brani]** for a text list or
+**[link]** for individual URLs, then click **[scarica mp3]**. Only use
+content you own or have permission to download.
+
+To verify CLI input without making a download or opening a GUI:
 
 ```bash
-python mp3_download.py --dry-run
-python mp3_download.py
+sample_file="$(mktemp)"
+printf '%s\n' 'Example Artist - Example Song' > "$sample_file"
+python mp3_download.py --dry-run -i "$sample_file"
+rm "$sample_file"
+```
+
+To run the CLI with your own input file:
+
+```bash
+python mp3_download.py -i songs.txt -o downloads
+```
+
+When you open a new terminal, return to the repository and activate the
+same virtual environment. Update `yt-dlp` and its matching EJS package
+inside that environment with:
+
+```bash
+python -m pip install --upgrade -r requirements.txt
 ```
 
 ## Optional Security Checks
