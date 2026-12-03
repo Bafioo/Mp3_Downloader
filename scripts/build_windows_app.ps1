@@ -1,10 +1,11 @@
 param(
-    [string]$Python = "python"
+    [string]$Python = "python",
+    [switch]$SkipToolBundle
 )
 
 $ErrorActionPreference = "Stop"
 
-$AppName = "MP3 Downloader"
+$AppName = "Mp3_Downloader"
 $EntryPoint = "mp3_downloader_gui.py"
 $IconPng = "Images\icon.png"
 $IconIco = "Images\icon.ico"
@@ -133,6 +134,7 @@ if (-not (Test-Path -LiteralPath $IconPng)) {
 $PyInstallerArgs = @(
     "--noconfirm",
     "--clean",
+    "--onedir",
     "--windowed",
     "--name", $AppName,
     "--add-data", "$IconPng;Images",
@@ -146,41 +148,43 @@ if (Test-Path -LiteralPath $IconIco) {
     $PyInstallerArgs += @("--icon", $IconIco)
 }
 
-$FfmpegPath = Get-ApplicationPath -Names @("ffmpeg.exe", "ffmpeg")
-if (-not $FfmpegPath) {
-    $FfmpegPath = Find-WingetFfmpegBinary -ExecutableName "ffmpeg.exe"
-}
-if (-not $FfmpegPath) {
-    $FfmpegPath = Find-PythonDetectedBinary -FunctionName "find_ffmpeg"
-}
-if ($FfmpegPath) {
-    $PyInstallerArgs += @("--add-binary", "$FfmpegPath;.")
-}
-else {
-    Write-Warning "ffmpeg was not found, so it will not be bundled."
-}
+if (-not $SkipToolBundle) {
+    $FfmpegPath = Get-ApplicationPath -Names @("ffmpeg.exe", "ffmpeg")
+    if (-not $FfmpegPath) {
+        $FfmpegPath = Find-WingetFfmpegBinary -ExecutableName "ffmpeg.exe"
+    }
+    if (-not $FfmpegPath) {
+        $FfmpegPath = Find-PythonDetectedBinary -FunctionName "find_ffmpeg"
+    }
+    if ($FfmpegPath) {
+        $PyInstallerArgs += @("--add-binary", "$FfmpegPath;.")
+    }
+    else {
+        Write-Warning "ffmpeg was not found, so it will not be bundled."
+    }
 
-$FfprobePath = Get-ApplicationPath -Names @("ffprobe.exe", "ffprobe")
-if (-not $FfprobePath) {
-    $FfprobePath = Find-WingetFfmpegBinary -ExecutableName "ffprobe.exe"
-}
-if (-not $FfprobePath) {
-    $FfprobePath = Find-PythonDetectedBinary -FunctionName "find_ffprobe"
-}
-if ($FfprobePath) {
-    $PyInstallerArgs += @("--add-binary", "$FfprobePath;.")
-}
-else {
-    Write-Warning "ffprobe was not found, so it will not be bundled."
-}
+    $FfprobePath = Get-ApplicationPath -Names @("ffprobe.exe", "ffprobe")
+    if (-not $FfprobePath) {
+        $FfprobePath = Find-WingetFfmpegBinary -ExecutableName "ffprobe.exe"
+    }
+    if (-not $FfprobePath) {
+        $FfprobePath = Find-PythonDetectedBinary -FunctionName "find_ffprobe"
+    }
+    if ($FfprobePath) {
+        $PyInstallerArgs += @("--add-binary", "$FfprobePath;.")
+    }
+    else {
+        Write-Warning "ffprobe was not found, so it will not be bundled."
+    }
 
-$JavascriptRuntimePath = Find-JavascriptRuntime
-if ($JavascriptRuntimePath) {
-    $PyInstallerArgs += @("--add-binary", "$JavascriptRuntimePath;.")
-}
-else {
-    Write-Warning "No JavaScript runtime was found, so none will be bundled."
-    Write-Warning "The built app will require Deno 2.3+ or Node.js 22+ separately."
+    $JavascriptRuntimePath = Find-JavascriptRuntime
+    if ($JavascriptRuntimePath) {
+        $PyInstallerArgs += @("--add-binary", "$JavascriptRuntimePath;.")
+    }
+    else {
+        Write-Warning "No JavaScript runtime was found, so none will be bundled."
+        Write-Warning "The built app will require Deno 2.3+ or Node.js 22+ separately."
+    }
 }
 
 & $Python -m PyInstaller @PyInstallerArgs $EntryPoint
@@ -188,5 +192,24 @@ if ($LASTEXITCODE -ne 0) {
     exit $LASTEXITCODE
 }
 
+$Arch = & $Python -c "import sysconfig; print(sysconfig.get_platform())"
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+$Suffix = switch ($Arch.Trim().ToLowerInvariant()) {
+    "win-amd64" { "win64" }
+    "win-arm64" { "win-arm64" }
+    "win32" { "win32" }
+    default { throw "Unsupported Windows build platform: $Arch" }
+}
+$AppDir = Join-Path "dist" $AppName
+$Archive = Join-Path "dist" "${AppName}_portable_${Suffix}.zip"
+if (-not (Test-Path -LiteralPath (Join-Path $AppDir "$AppName.exe") -PathType Leaf)) {
+    throw "Built executable not found: $AppDir\$AppName.exe"
+}
+if (-not (Test-Path -LiteralPath (Join-Path $AppDir "_internal") -PathType Container)) {
+    throw "Built runtime directory not found: $AppDir\_internal"
+}
+Compress-Archive -LiteralPath $AppDir -DestinationPath $Archive -CompressionLevel Optimal -Force
+
 Write-Host ""
-Write-Host "Built: dist\$AppName\$AppName.exe"
+Write-Host "Built: $AppDir\$AppName.exe"
+Write-Host "Portable ZIP: $Archive"
