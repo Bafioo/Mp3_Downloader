@@ -36,3 +36,14 @@ Use only media you have rights or permission to download.
   `rust-app/tests/run_fixture.py`. The latter requires yt-dlp, FFmpeg and a JS
   runtime and uses synthesized local audio with no external media requests.
   Never distribute a build with the test hook enabled.
+
+## Download verification
+
+The Windows regression test passes an invalid link, an Ogg link, an M4A
+link, and a duplicate through the real Rust GUI. It checks that both valid
+files are decodable MP3s, the invalid link does not stop the queue, and the
+duplicate is reported as skipped instead of newly downloaded. The optional
+`--public-music` run uses [Greensleeves (public domain)](https://commons.wikimedia.org/wiki/File:Greensleaves.ogg)
+and [PJH's Sadi Moma mix (CC0)](https://commons.wikimedia.org/wiki/File:Freesoftwaresong_126_mix.ogg).
+A remote HTTP 403 means the server refused the request; it does not prove a
+login is missing.

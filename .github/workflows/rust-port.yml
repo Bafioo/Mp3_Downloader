@@ -130,6 +130,13 @@ jobs:
           $testExe = Join-Path (Split-Path $env:MP3_RUST_EXE) 'Mp3_Downloader_Rust_test.exe'
           python rust-app/tests/run_fixture.py $testExe
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "MP3_FIXTURE_TEST_EXE=$testExe" >> $env:GITHUB_ENV
+          "MP3_DOWNLOADER_YTDLP_PATH=$env:MP3_DOWNLOADER_YTDLP_PATH" >> $env:GITHUB_ENV
+          "MP3_DOWNLOADER_FFMPEG_PATH=$env:MP3_DOWNLOADER_FFMPEG_PATH" >> $env:GITHUB_ENV
+          "$tools" >> $env:GITHUB_PATH
+      - name: Download two public-domain songs through the Windows GUI
+        continue-on-error: true # Wikimedia availability is outside the app.
+        run: python rust-app/tests/run_fixture.py "$env:MP3_FIXTURE_TEST_EXE" --public-music
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:

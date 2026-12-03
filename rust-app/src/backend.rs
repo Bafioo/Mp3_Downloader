@@ -477,8 +477,6 @@ fn classify(error: &str) -> (&'static str, String) {
         (
             "AUTH ERROR",
             &[
-                "403",
-                "forbidden",
                 "sign in",
                 "login",
                 "cookies",
@@ -486,6 +484,10 @@ fn classify(error: &str) -> (&'static str, String) {
                 "captcha",
                 "dpapi",
             ],
+        ),
+        (
+            "ACCESS ERROR",
+            &["http error 403", "403 forbidden", "forbidden"],
         ),
         (
             "API ERROR",
@@ -518,8 +520,9 @@ use std::sync::{
 fn stream(
     mut cmd: Command,
     cancelled: &AtomicBool,
+    archive_skip: bool,
     mut receive: impl FnMut(&str, bool),
-) -> Result<(), String> {
+) -> Result<bool, String> {
     if cancelled.load(Ordering::Relaxed) {
         return Err("download interrotto.".into());
     }
@@ -589,7 +592,11 @@ fn stream(
             && !connected
         {
             return if status.success() {
-                Ok(())
+                Ok(false)
+            } else if archive_skip && status.code() == Some(101) && last_error.is_empty() {
+                // yt-dlp returns 101 for a deliberate DownloadCancelled. The only
+                // cancellation switch we pass here is --break-on-existing.
+                Ok(true)
             } else if last_error.is_empty() {
                 Err(format!("yt-dlp: {status}"))
             } else {
@@ -619,7 +626,7 @@ fn search(
     cmd.args(variants(query).iter().map(|q| format!("ytsearch8:{q}")));
     let mut candidates = Vec::new();
     let mut seen = HashSet::new();
-    stream(cmd, cancelled, |line, is_error| {
+    stream(cmd, cancelled, false, |line, is_error| {
         if is_error {
             return;
         }
@@ -665,6 +672,12 @@ fn progress(percent: f64) -> String {
     )
 }
 
+#[derive(Debug, PartialEq, Eq)]
+enum DownloadOutcome {
+    Converted(String),
+    AlreadyArchived,
+}
+
 fn download(
     tools: &Tools,
     job: &Job,
@@ -673,14 +686,15 @@ fn download(
     mode: (bool, bool),
     cancelled: &AtomicBool,
     log: Log<'_>,
-) -> Result<String, String> {
+) -> Result<DownloadOutcome, String> {
     let (impersonate, fallback) = mode;
     let mut cmd = tools.base(impersonate);
     cmd.args(["--abort-on-error", "--no-simulate", "--extract-audio", "--audio-format", "mp3",
         "--audio-quality", "192K", "--no-mtime", "--progress", "--newline",
         "--progress-template", "download:MP3-P\t%(progress.status)s\t%(progress.downloaded_bytes)s\t%(progress.total_bytes,progress.total_bytes_estimate)s\t%(info.uploader,info.artist)s\t%(info.title)s",
         "--print", "video:MP3-T\t%(uploader,artist)s\t%(title)s",
-        "--format", if fallback { "bestaudio/best" } else { "bestaudio[ext=m4a]/bestaudio" },
+        "--print", "after_move:MP3-OUT\t%(filepath)s",
+        "--format", if fallback { "bestaudio/best" } else { "bestaudio[ext=m4a]/bestaudio/best" },
         "--ffmpeg-location"])
         .arg(&tools.ffmpeg)
         .arg("-P").arg(&job.output)
@@ -689,13 +703,22 @@ fn download(
         cmd.args(["--extractor-args", "youtube:player_client=android"]);
     }
     if job.archive {
-        cmd.arg("--download-archive")
+        cmd.arg("--break-on-existing")
+            .arg("--download-archive")
             .arg(job.output.join("downloaded.txt"));
     }
     cmd.arg("--").arg(candidate);
     let mut resolved = query.to_owned();
     let mut last = None;
-    stream(cmd, cancelled, |line, _| {
+    let mut mp3_found = false;
+    let archived = stream(cmd, cancelled, job.archive, |line, _| {
+        if let Some(value) = line.strip_prefix("MP3-OUT\t") {
+            let path = Path::new(value);
+            mp3_found |= path.is_file()
+                && path
+                    .extension()
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("mp3"));
+        }
         if let Some(value) = line.strip_prefix("MP3-T\t") {
             resolved = title(value, query);
         }
@@ -717,7 +740,32 @@ fn download(
             }
         }
     })?;
-    Ok(resolved)
+    if mp3_found {
+        Ok(DownloadOutcome::Converted(resolved))
+    } else if archived {
+        Ok(DownloadOutcome::AlreadyArchived)
+    } else {
+        Err("Nessun file MP3 prodotto.".into())
+    }
+}
+
+fn restricts_access(error: &str) -> bool {
+    in_error(
+        error,
+        &["not a bot", "sign in", "login", "captcha", "age restricted"],
+    )
+}
+
+fn youtube_link(value: &str) -> bool {
+    let Some((_, rest)) = value.split_once("://") else {
+        return false;
+    };
+    let host = rest
+        .split(['/', '?', '#'])
+        .next()
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    host == "youtu.be" || host == "youtube.com" || host.ends_with(".youtube.com")
 }
 
 pub fn run(job: Job, cancelled: Arc<AtomicBool>, log: Log<'_>) {
@@ -730,8 +778,8 @@ pub fn run(job: Job, cancelled: Arc<AtomicBool>, log: Log<'_>) {
                 break;
             }
             log(WHITE, format!("[+] {query}"));
-            let mut attempt = |allow: bool| -> Result<String, String> {
-                let try_candidates = |log: Log<'_>| -> Result<String, String> {
+            let mut attempt = |allow: bool| -> Result<DownloadOutcome, String> {
+                let try_candidates = |log: Log<'_>| -> Result<DownloadOutcome, String> {
                     let urls = search(&tools, query, allow, &cancelled)?;
                     let mut age_error = None;
                     for url in urls {
@@ -743,7 +791,11 @@ pub fn run(job: Job, cancelled: Arc<AtomicBool>, log: Log<'_>) {
                     Err(age_error.unwrap_or_else(|| "No downloadable result was found.".into()))
                 };
                 match try_candidates(log) {
-                    Err(e) if in_error(&e, &["403", "forbidden"]) => {
+                    Err(e)
+                        if (!url(query) || youtube_link(query))
+                            && !restricts_access(&e)
+                            && in_error(&e, &["403", "forbidden"]) =>
+                    {
                         download(&tools, &job, query, query, (allow, true), &cancelled, log)
                     }
                     value => value,
@@ -770,7 +822,10 @@ pub fn run(job: Job, cancelled: Arc<AtomicBool>, log: Log<'_>) {
                 break;
             }
             match result {
-                Ok(title) => log(GREEN, format!("[ok] {title}")),
+                Ok(DownloadOutcome::Converted(title)) => log(GREEN, format!("[ok] {title}")),
+                Ok(DownloadOutcome::AlreadyArchived) => {
+                    log(WHITE, format!("[=] gia scaricato: {query}"))
+                }
                 Err(error) => {
                     let (category, detail) = classify(&error);
                     log(RED, format!("[x] {query} -> {category}: {detail}"));
@@ -829,6 +884,10 @@ mod tests {
         assert_eq!(title("Title", "fallback"), "Title");
         assert_eq!(title("Èva\tCittà", "fallback"), "Èva - Città");
         assert_eq!(classify("ERROR: unable to extract").0, "NO RESULT");
+        assert_eq!(
+            classify("ERROR: unable to download video data: HTTP Error 403: Forbidden").0,
+            "ACCESS ERROR"
+        );
         assert_eq!(
             classify("ERROR: Sign in to confirm your age").0,
             "AUTH ERROR"

@@ -8,6 +8,7 @@ set log $form.log.text
 proc report {message} {
     if {[info exists ::env(MP3_GUI_TEST_RESULT)]} {
         set fp [open $::env(MP3_GUI_TEST_RESULT) w]
+        fconfigure $fp -encoding utf-8
         puts $fp $message
         close $fp
     } else {
@@ -27,11 +28,17 @@ proc check_download {} {
         return
     }
     set report [$log get 1.0 end]
-    if {[string first {[ok]} $report] < 0 ||
+    set regression [info exists ::env(MP3_GUI_EXTRA_URL)]
+    set expected [expr {$regression ? 2 : 1}]
+    if {[regexp -all -line {^\[ok\]} $report] != $expected ||
         [string first {%} $report] < 0 ||
-        [llength [glob -nocomplain -directory $fixture *.mp3]] != 1 ||
+        [llength [glob -nocomplain -directory $fixture *.mp3]] != $expected ||
         ![file exists [file join $fixture downloaded.txt]]} {
         fail "conversion/archive/progress failed: $report"
+    }
+    if {$regression && ([regexp -all -line {^\[=\] gia scaricato} $report] != 1 ||
+        [regexp -all -line {^\[x\]} $report] != 1)} {
+        fail "duplicate or invalid URL results did not match: $report"
     }
     report "click-to-completion-ms=[expr {[clock milliseconds] - $started}]"
     destroy .
@@ -43,7 +50,11 @@ proc begin {} {
         $form.source.songs.text insert 1.0 "Artista | Titolo"
     } else {
         ::ui::set_mode links
-        $field insert 1.0 $address
+        if {[info exists ::env(MP3_GUI_EXTRA_URL)]} {
+            $field insert 1.0 "$::env(MP3_GUI_INVALID_URL)\n$address\n$::env(MP3_GUI_EXTRA_URL)\n$address"
+        } else {
+            $field insert 1.0 $address
+        }
     }
     $form.folder.entry delete 0 end
     $form.folder.entry insert 0 $fixture
