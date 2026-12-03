@@ -1,39 +1,107 @@
-# MP3 Downloader: experimental Rust port
+# MP3 Downloader: Rust desktop app
 
-This branch does not replace the Python app, the default branch, or its release.
-Rust owns input parsing, dependency discovery, worker scheduling and process
-integration. The desktop uses the same Tcl/Tk 8.6 widget engine and styling as
-the original Tkinter GUI. There is no Python interpreter in the GUI process.
-Search/extraction and MP3 encoding still run through upstream yt-dlp and FFmpeg.
+This branch contains the Rust GUI. The Python GUI and CLI remain on
+[`main`](https://github.com/Bafioo/Mp3_Downloader/tree/main). The Rust GUI
+uses Tcl/Tk 8.6 and launches yt-dlp and FFmpeg as separate processes.
+It does not load a Python interpreter in the GUI process.
 
-## Try it on Windows x64
+## Windows x64 portable
 
-Download the single `Mp3_Downloader_Test-rust_win64.zip` from the
-[Test-rust prerelease](https://github.com/Bafioo/Mp3_Downloader/releases/tag/v0.1.0-test-rust),
-extract it once, and start `Mp3_Downloader_Rust.exe`. Keep the DLLs, `lib`,
-`Images`, `yt-dlp.exe`, and `_internal` together. This build is unsigned.
+Download `Mp3_Downloader_Test-rust_win64.zip` from
+[Rust v1.2.0](https://github.com/Bafioo/Mp3_Downloader/releases/tag/v1.2.0),
+extract the ZIP once, and start `Mp3_Downloader_Rust.exe`. Keep the DLLs,
+`lib`, `Images`, `yt-dlp.exe` and `_internal` together. This build is unsigned.
 
-The portable already contains the official yt-dlp x64 onedir distribution.
-You still need FFmpeg and Deno ≥ 2.3 or Node.js ≥ 22. Python need not be
-installed separately. The app searches for bundled yt-dlp before PATH;
-`MP3_DOWNLOADER_YTDLP_PATH` may override it. See [third-party notices and
-sources](THIRD_PARTY_SOURCES.md). Use only media you have rights or permission
-to download.
+The ZIP includes yt-dlp. Install FFmpeg and Deno 2.3+ or Node.js 22+
+separately. See [third-party notices and sources](THIRD_PARTY_SOURCES.md).
 
-## Build and verify
+## macOS and Linux from source
 
-- Use Rust 1.88+ and `cargo test --locked` / `cargo build --locked --release`
-  from this directory. The [Windows packaging script](package_windows.ps1)
-  stages the pinned Tcl/Tk and yt-dlp distributions. The [release workflow](../.github/workflows/test-rust-release.yml) tests the extracted bundle before publishing.
-- [Windows benchmark methodology and raw-output locations](bench/README.md).
-  The reported times concern the actual packaged GUIs, not an estimate of
-  internet search or transfer speed. The ZIP sizes aren't directly comparable
-  because the Python portable embeds yt-dlp while this one does not.
-- On Linux/X11 with Tcl/Tk 8.6, create a **test-only** release build with
-  `cargo build --release --features gui-test-hook`. From the repository root,
-  pass that binary to `rust-app/tests/visual_parity.py` or
-  `rust-app/tests/run_fixture.py`. The latter requires yt-dlp, FFmpeg and a JS
-  runtime and uses synthesized local audio with no external media requests.
+There are no prebuilt macOS or Linux Rust packages. The ZIP above runs
+on Windows only. For the Python alternative, follow the
+[Python setup guide](https://github.com/Bafioo/Mp3_Downloader/blob/main/SETUP_COMMANDS.md).
+
+Install Rust 1.88+ with [rustup](https://rustup.rs/) and make sure `cargo`
+is on your PATH. This source currently targets **Tcl/Tk 8.6**, not Tcl/Tk 9.
+For downloads you also need a recent **yt-dlp**, **FFmpeg** with MP3 encoding,
+and **Deno 2.3+** or **Node.js 22+**.
+
+### Linux (Debian and Ubuntu)
+
+```bash
+sudo apt update
+sudo apt install build-essential git tcl8.6 tk8.6 ffmpeg curl unzip
+```
+
+Install [yt-dlp](https://github.com/yt-dlp/yt-dlp/wiki/Installation) and
+[Deno](https://docs.deno.com/runtime/getting_started/installation/) or
+Node.js and make sure they are on your PATH before opening the app. If your distribution's yt-dlp
+package is outdated, use an official yt-dlp build for your architecture.
+Use a Desktop session with an X11 display; on a Wayland desktop, Tk 8.6
+uses XWayland. A terminal without display access cannot run this GUI.
+
+```bash
+git clone --branch Test-rust --single-branch https://github.com/Bafioo/Mp3_Downloader.git
+cd Mp3_Downloader
+cargo test --locked --manifest-path rust-app/Cargo.toml
+cargo build --locked --release --manifest-path rust-app/Cargo.toml
+./rust-app/target/release/mp3-downloader-rust
+```
+
+On another distribution, install its Tcl/Tk 8.6 runtime packages and check
+that `libtcl8.6.so` and `libtk8.6.so` are visible to the dynamic loader.
+If the libraries are missing, install the matching 8.6 packages rather than
+symlinking Tcl/Tk 9 libraries.
+
+### macOS (local source build)
+
+Open Terminal on the Mac that will run the app. Use a native shell/toolchain
+for your Mac: `aarch64-apple-darwin` on Apple Silicon or
+`x86_64-apple-darwin` on Intel. If the Xcode Command Line Tools are missing,
+run `xcode-select --install` and wait for installation to finish.
+
+```bash
+brew install tcl-tk@8 yt-dlp ffmpeg deno
+git clone --branch Test-rust --single-branch https://github.com/Bafioo/Mp3_Downloader.git
+cd Mp3_Downloader
+cargo test --locked --manifest-path rust-app/Cargo.toml
+cargo build --locked --release --manifest-path rust-app/Cargo.toml
+tk_prefix="$(brew --prefix tcl-tk@8)"
+DYLD_FALLBACK_LIBRARY_PATH="$tk_prefix/lib" \
+  ./rust-app/target/release/mp3-downloader-rust
+```
+
+Install [Homebrew](https://brew.sh/) first if needed. The `tcl-tk@8` formula
+is [versioned and keg-only](https://formulae.brew.sh/formula/tcl-tk%408).
+The launch command adds the 8.6 library directory for this process only.
+Keep this Terminal open for startup messages. This is a local executable, not a signed or notarized Finder
+`.app`. The repository's macOS `.app` script builds the **Python** version.
+
+### Check the tools and try a download
+
+```bash
+yt-dlp --version
+ffmpeg -version
+deno --version   # or: node --version
+```
+
+In the GUI, choose an output folder, open **[link]**, paste an audio URL
+you have permission to use, and click **[scarica mp3]**. Check the log for
+`[ok]` and the output folder for the MP3. The app looks for executables
+in its bundle and on PATH. Set `MP3_DOWNLOADER_YTDLP_PATH` to the full
+yt-dlp executable path if it isn't found automatically.
+
+## Build and verification notes
+
+- The [Windows packaging script](package_windows.ps1) stages the pinned
+  Tcl/Tk and yt-dlp distributions.
+- [Benchmarks](../RUST_BENCHMARKS.md) and [Windows test details](bench/README.md)
+  distinguish startup time from download time.
+- For development on Linux/X11, use a separate **test-only** release build:
+  `cargo build --locked --release --features gui-test-hook --manifest-path rust-app/Cargo.toml`.
+  From the repository root, pass the resulting executable to
+  `python3 rust-app/tests/run_fixture.py rust-app/target/release/mp3-downloader-rust`.
+  The fixture uses synthesized local audio with no external media requests.
   Never distribute a build with the test hook enabled.
 
 ## Download verification

@@ -5,20 +5,20 @@
   <p>Built with <a href="https://github.com/yt-dlp/yt-dlp">yt-dlp</a> and FFmpeg.</p>
 </div>
 
-## Test-rust for Windows
+## Rust desktop app
 
-This branch contains the standalone Windows Rust port. Download the single
-`Mp3_Downloader_Test-rust_win64.zip` asset from the
-[**Test-rust prerelease**](https://github.com/Bafioo/Mp3_Downloader/releases/tag/v0.1.0-test-rust).
-Extract it once and launch `Mp3_Downloader_Rust.exe`. The app includes yt-dlp
-and does not require installing Python. FFmpeg and Deno or Node.js are still
-required for downloads. See [Rust documentation](rust-app/README.md) and
-[benchmark results](RUST_BENCHMARKS.md). The Python release remains stable.
+- **Windows x64:** download `Mp3_Downloader_Test-rust_win64.zip` from
+  [Rust v1.2.0](https://github.com/Bafioo/Mp3_Downloader/releases/tag/v1.2.0), extract it once, and open
+  `Mp3_Downloader_Rust.exe`. Keep the extracted files together. yt-dlp is
+  included; install FFmpeg and Deno or Node.js separately.
+- **macOS and Linux:** no prebuilt Rust package is published. See the [build-from-source guide](rust-app/README.md#macos-and-linux-from-source).
+- See the [benchmark results](RUST_BENCHMARKS.md) for what was measured.
+  The Python GUI and CLI are also available; the instructions below cover those.
 
-## Features
+## Python app features
 
 - Read songs from a plain-text file
-- Use the DESIGN.md-styled GUI to choose the source and output folder
+- Use the desktop GUI to choose the source and output folder
 - Download direct YouTube links without creating a song-list file
 - Display a custom app icon in the desktop interface
 - Search YouTube automatically using the artist and title
@@ -27,138 +27,19 @@ required for downloads. See [Rust documentation](rust-app/README.md) and
 - Preview search queries with `--dry-run`
 - Keep personal song lists and downloaded audio out of Git
 
-## Requirements
+## Python installation
 
-- Python 3.10 or newer
-- [`ffmpeg`](https://ffmpeg.org/) installed and available in your system PATH
-  or installed through Gyan.FFmpeg on Windows
-- A supported JavaScript runtime for `yt-dlp` YouTube extraction:
-  Deno 2.3+ is recommended, Node.js 22+ is also supported
-- Python dependencies from `requirements.txt`
-- Tkinter for the desktop GUI
+- **macOS:** [install Python, matching Tkinter, FFmpeg and Deno](SETUP_COMMANDS.md#macos).
+- **Linux:** [install the system packages and create a virtual environment](SETUP_COMMANDS.md#linux).
+- **Windows from source:** [follow the PowerShell setup](SETUP_COMMANDS.md#windows).
+- **Windows Python portable:** download `Mp3_Downloader_portable_win64.zip` from
+  [Python v1.1.6](https://github.com/Bafioo/Mp3_Downloader/releases/tag/v1.1.6). Extract the entire ZIP, open
+  `Mp3_Downloader.exe`, and keep the `_internal` folder next to it.
+  The build is unsigned and needs FFmpeg plus Deno or Node.js.
 
-Tkinter is included with the standard Python installer on Windows and macOS. On
-some Linux distributions, it may need to be installed separately, for example
-with `sudo apt install python3-tk`.
-
-If you use Homebrew Python on macOS, install the Tkinter package that matches
-your Python minor version. For example, Homebrew Python 3.14 needs:
-
-```shell
-brew install python-tk@3.14
-```
-
-Then recreate the virtual environment before launching the GUI.
-
-On macOS, install ffmpeg and Deno with Homebrew:
-
-```shell
-brew install ffmpeg deno
-```
-
-On Windows, you can install ffmpeg with:
-
-```powershell
-winget install --id Gyan.FFmpeg -e
-```
-
-After installing ffmpeg, open a new terminal if the `ffmpeg` command is not
-found immediately. The app also checks the standard Gyan.FFmpeg WinGet package
-folder when ffmpeg is installed but not exposed in PATH.
-
-Install Deno:
-
-```powershell
-winget install --id DenoLand.Deno -e
-```
-
-Or use Node.js LTS:
-
-```powershell
-winget install --id OpenJS.NodeJS.LTS -e
-```
-
-If you need to point the app at a manual install, use these environment
-variables:
-
-```text
-MP3_DOWNLOADER_FFMPEG_PATH=/path/to/ffmpeg-or-bin-folder
-MP3_DOWNLOADER_JS_RUNTIME=node
-MP3_DOWNLOADER_NODE_PATH=/path/to/node-or-bin-folder
-MP3_DOWNLOADER_SOURCE_ADDRESS=0.0.0.0
-MP3_DOWNLOADER_COOKIES_FILE=/path/to/cookies.txt
-MP3_DOWNLOADER_COOKIES_BROWSER=chrome
-```
-
-If YouTube asks for age confirmation or login, put an exported Netscape-format
-`cookies.txt` next to the executable or in the project folder. The app uses it
-automatically before trying browser cookies.
-
-## Installation
-
-### Windows Portable (64-bit)
-
-1. Download `Mp3_Downloader_portable_win64.zip` from the
-   [latest GitHub release](https://github.com/Bafioo/Mp3_Downloader/releases/latest).
-2. Choose **Extract All** and open the extracted `Mp3_Downloader` folder.
-3. Run `Mp3_Downloader.exe` inside that folder. Keep `_internal` next to it.
-
-Python and an installer are not required. The Windows build is unsigned.
-Install FFmpeg and Deno (or Node.js 22+) if they are not already on your PATH:
-
-```powershell
-winget install --id Gyan.FFmpeg -e
-winget install --id DenoLand.Deno -e
-```
-
-On macOS or Linux, use the Python installation below. You can also build a
-macOS app from source.
-
-### Python Installation
-
-Clone the repository:
-
-```shell
-git clone https://github.com/Bafioo/Mp3_Downloader.git
-cd Mp3_Downloader
-```
-
-Check that your Python version satisfies the requirement:
-
-```shell
-python3 --version
-```
-
-On macOS, `/usr/bin/python3` may report Python 3.9, which is too old for the
-current `yt-dlp` dependency. If so, install Python with Homebrew and create the
-virtual environment with the Homebrew interpreter:
-
-```shell
-brew install python
-"$(brew --prefix)/bin/python3" -m venv .venv
-source .venv/bin/activate
-```
-
-On Windows, create and activate a virtual environment with Python 3.10 or
-newer:
-
-```powershell
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-```
-
-Install the Python dependencies inside the activated virtual environment:
-
-```shell
-python -m pip install -U pip
-python -m pip install -U -r requirements.txt
-```
-
-`requirements.txt` uses `yt-dlp[default]`, which installs `yt-dlp-ejs` together
-with the matching `yt-dlp` release.
-
-For complete Windows, macOS, and Linux setup commands, see
-[`SETUP_COMMANDS.md`](SETUP_COMMANDS.md).
+The Python app requires Python 3.10+ and the packages in
+`requirements.txt`. The desktop app needs Tkinter; the CLI does not need
+a graphical session. Use Deno 2.3+ or Node.js 22+ for YouTube extraction.
 
 ## Song List
 
@@ -174,7 +55,7 @@ Blank lines and lines starting with `#` are ignored.
 
 You can start from the included template:
 
-On macOS:
+On macOS or Linux:
 
 ```shell
 cp songs.txt.example songs.txt
@@ -192,8 +73,7 @@ The project has two entry points:
 
 - `mp3_download.py` contains the core download logic and the command-line
   interface.
-- `mp3_downloader_gui.py` is the desktop interface. It follows the flat mono
-  style in `DESIGN.md` and imports the download functions from
+- `mp3_downloader_gui.py` is the desktop interface. It imports the download functions from
   `mp3_download.py`, so both files must stay in the same project folder.
 
 ### Desktop GUI
@@ -235,24 +115,21 @@ On Windows:
 ```
 
 The Windows script creates the app folder and the portable ZIP in `dist/`.
-Use `-SkipToolBundle` to match the public release, which uses FFmpeg and a
+Use `-SkipToolBundle` to match the Python v1.1.6 release, which uses FFmpeg and a
 JavaScript runtime installed separately.
 
-On macOS:
+For a macOS `.app` made from the Python version, follow the
+[local build instructions](SETUP_COMMANDS.md#optional-build-a-local-macos-app).
+There is no Linux packaging script in this repository.
 
-```shell
-./scripts/build_macos_app.sh
-```
-
-The build scripts include the full `yt-dlp-ejs` package and try to bundle
-ffmpeg, ffprobe, and a JavaScript runtime when those binaries are available and
-readable on the build machine.
+The Python build scripts include `yt-dlp-ejs`. They can also bundle FFmpeg,
+FFprobe, and a JavaScript runtime when available on the build machine.
 
 ### GUI Tutorial
 
 1. Activate the virtual environment you created during installation.
 
-   On macOS:
+   On macOS or Linux:
 
    ```shell
    source .venv/bin/activate
@@ -266,7 +143,7 @@ readable on the build machine.
 
 2. Start the GUI:
 
-   On macOS:
+   On macOS or Linux:
 
    ```shell
    python mp3_downloader_gui.py
@@ -280,8 +157,7 @@ readable on the build machine.
 
 3. Choose the output folder.
 
-   This is where the downloaded MP3 files will be saved. The default folder is
-   `downloads`.
+   The app saves MP3 files in the folder you choose.
 
 4. Choose how to provide songs.
 
@@ -315,7 +191,7 @@ readable on the build machine.
 
 Preview the YouTube search queries without downloading anything:
 
-On macOS:
+On macOS or Linux:
 
 ```shell
 source .venv/bin/activate
@@ -331,7 +207,7 @@ python .\mp3_download.py --dry-run
 
 Download the MP3 files into the default `downloads` folder:
 
-On macOS:
+On macOS or Linux:
 
 ```shell
 python mp3_download.py
@@ -345,7 +221,7 @@ python .\mp3_download.py
 
 Use a custom input file or output folder:
 
-On macOS:
+On macOS or Linux:
 
 ```shell
 python mp3_download.py -i my_songs.txt -o music
